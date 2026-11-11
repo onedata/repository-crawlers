@@ -1,9 +1,9 @@
 ---
 audience: maintainer
 source_modules:
-  - packages/confline/src/confline/__init__.py
+  - repository-crawlers/packages/confline/src/confline/__init__.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Glossary

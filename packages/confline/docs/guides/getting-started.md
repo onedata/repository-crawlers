@@ -1,11 +1,11 @@
 ---
 audience: integrator
 source_modules:
-  - packages/confline/examples/single_config_app.py
-  - packages/confline/examples/demo_app.py
-  - packages/confline/src/confline/__init__.py
+  - repository-crawlers/packages/confline/examples/single_config_app.py
+  - repository-crawlers/packages/confline/examples/demo_app.py
+  - repository-crawlers/packages/confline/src/confline/__init__.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Getting Started with confline
@@ -58,7 +58,7 @@ without a default are required -- resolution fails if no source
 provides them. The `description` feeds into `--help` automatically.
 
 > [!TIP]
-> **Source:** `packages/confline/examples/single_config_app.py#AppConfig`
+> **Source:** `repository-crawlers/packages/confline/examples/single_config_app.py#AppConfig`
 
 
 ## Assemble Sources
@@ -96,7 +96,7 @@ the prefix: `port` becomes `MYAPP_PORT`, `workers` becomes
 `MYAPP_WORKERS`.
 
 > [!TIP]
-> **Source:** `packages/confline/examples/single_config_app.py#main`
+> **Source:** `repository-crawlers/packages/confline/examples/single_config_app.py#main`
 
 
 ## Load and Use
@@ -124,7 +124,7 @@ needed for the common case.
 which source provided each value.
 
 > [!TIP]
-> **Source:** `packages/confline/src/confline/resolution/api.py#load_or_exit`
+> **Source:** `repository-crawlers/packages/confline/src/confline/resolution/api.py#load_or_exit`
 
 
 ## See It Work

@@ -1,13 +1,13 @@
 ---
 audience: maintainer
 source_modules:
-  - packages/confline/src/confline/__init__.py
-  - packages/confline/src/confline/config/base.py
-  - packages/confline/src/confline/commands.py
-  - packages/confline/src/confline/resolution/resolver.py
-  - packages/confline/src/confline/sources/base.py
+  - repository-crawlers/packages/confline/src/confline/__init__.py
+  - repository-crawlers/packages/confline/src/confline/config/base.py
+  - repository-crawlers/packages/confline/src/confline/commands.py
+  - repository-crawlers/packages/confline/src/confline/resolution/resolver.py
+  - repository-crawlers/packages/confline/src/confline/sources/base.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # confline

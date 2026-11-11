@@ -1,15 +1,15 @@
 ---
 audience: integrator
 source_modules:
-  - apps/crawlers/src/crawlers/core/__init__.py
-  - apps/crawlers/src/crawlers/core/config.py
-  - apps/crawlers/src/crawlers/core/dataset.py
-  - apps/crawlers/src/crawlers/core/http.py
-  - apps/crawlers/src/crawlers/core/plugin.py
-  - apps/crawlers/src/crawlers/plugins/__init__.py
-  - apps/crawlers/src/crawlers/plugins/ecudo/plugin.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/__init__.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/config.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/dataset.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/http.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py
+  - repository-crawlers/apps/crawlers/src/crawlers/plugins/__init__.py
+  - repository-crawlers/apps/crawlers/src/crawlers/plugins/ecudo/plugin.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Writing Plugins
@@ -54,7 +54,7 @@ separate `config.py` (if configs get large).
 ## Step 1: Configuration
 
 > [!TIP]
-> **Source:** `apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoCrawlConfig`
+> **Source:** `repository-crawlers/apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoCrawlConfig`
 > for a real-world example of this pattern.
 
 Plugin declares its config as a pair of dataclasses: an
@@ -135,7 +135,7 @@ ProcessingConfig:
 ### opt() — field declaration
 
 > [!TIP]
-> **Source:** `packages/confline/src/confline/config/schema.py#opt`
+> **Source:** `repository-crawlers/packages/confline/src/confline/config/schema.py#opt`
 
 `opt()` replaces `dataclasses.field()`. It carries
 **source-agnostic** metadata — defaults, description, validation.
@@ -216,7 +216,7 @@ scopes aren't checked.
 ## Step 2: Plugin class
 
 > [!TIP]
-> **Source:** `apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoPlugin`
+> **Source:** `repository-crawlers/apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoPlugin`
 
 ```python
 from collections.abc import AsyncIterator
@@ -299,7 +299,7 @@ minimum contract.
 
 > [!TIP]
 > **Source:** Ecudo uses all four hooks —
-> `apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoPlugin.before_crawl`.
+> `repository-crawlers/apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoPlugin.before_crawl`.
 
 Resources opened in `setup` should be registered on the
 `AsyncExitStack` so they close automatically regardless of whether
@@ -330,7 +330,7 @@ method name with underscores replaced by dashes; override with
 `@command(name="ls")`.
 
 > [!TIP]
-> **Source:** `apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoPlugin.list_organizations`
+> **Source:** `repository-crawlers/apps/crawlers/src/crawlers/plugins/ecudo/plugin.py#EcudoPlugin.list_organizations`
 
 
 ## Step 5: Register the plugin
