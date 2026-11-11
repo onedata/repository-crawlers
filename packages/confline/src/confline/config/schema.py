@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     # can only be referenced here as a string annotation on excluded_from
     from confline.sources.base import Source
 
-_OPT_SENTINEL: str = "__confline_opt__"
+OPT_SENTINEL: str = "__confline_opt__"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -132,7 +132,7 @@ def opt(  # noqa: PLR0913
         raise ValueError("opt(): cannot set both default and default_factory")
 
     metadata = {
-        _OPT_SENTINEL: True,
+        OPT_SENTINEL: True,
         "description": description,
         "choices": choices,
         "validator": validator,
