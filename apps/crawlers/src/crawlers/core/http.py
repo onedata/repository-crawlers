@@ -19,7 +19,6 @@ from crawlers.core.result import Err, JsonObject, JsonValue, Ok, Result
 from crawlers.ui import console
 
 
-# pylint: disable=too-few-public-methods
 class HttpConfigLike(Protocol):
     """Minimum config shape consumed by `HttpClient.from_config`."""
 
@@ -297,7 +296,7 @@ class HttpClient:
                 )
 
         # Unreachable, but satisfies type checker
-        return Err(  # pylint: disable=unreachable
+        return Err(
             TimeoutFailure(
                 method=method,
                 url=resolved_url,
