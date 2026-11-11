@@ -1,10 +1,10 @@
 SRC_FILES  := $(shell find apps packages -type d \( -name src -o -name tests \) | grep -v '\.venv' | sort)
 SRC_TYPED  := $(shell find apps packages -type d -name src | grep -v '\.venv' | sort)
 TEST_PATHS := $(shell find apps packages -type d -name tests | grep -v '\.venv' | sort)
-UV_RUN := uv run --group dev
+UV_RUN := uv run
 
 .DEFAULT_GOAL := help
-.PHONY: help sync format format-check static-analysis type-check lint test check
+.PHONY: help sync format format-check static-analysis type-check lint test check clean
 
 bold := $(shell tput bold)
 normal := $(shell tput sgr0)
@@ -21,9 +21,9 @@ help:
 
 ##@ dev
 
-sync: ## install deps into .venv
+sync: ## create or update .venv with every member (uv sync --all-packages)
 	$(call print_target)
-	uv sync --group dev
+	uv sync --all-packages
 
 format: ## ruff autofix + format
 	$(call print_target)
@@ -51,3 +51,7 @@ test: ## pytest (+ junit for CI)
 
 check: lint test ## lint + test
 	@:
+
+clean: ## remove the tools' caches, and what a test run left
+	rm -rf .ruff_cache .mypy_cache .pytest_cache repository-crawlers-tests-results.xml
+	@find . -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
