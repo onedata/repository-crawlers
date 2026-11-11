@@ -1,5 +1,9 @@
 """Tests for the OpenAIRE metadata builder."""
 
+__author__ = "Bartosz Walkowicz"
+__copyright__ = "Copyright (C) 2025-2026 Onedata (onedata.org)"
+__license__ = "This software is released under the MIT license cited in LICENSE.txt"
+
 import xml.etree.ElementTree as ET
 
 import pytest
