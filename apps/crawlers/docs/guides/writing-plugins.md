@@ -180,10 +180,10 @@ When the same field is set in multiple sources, the framework
 resolves it in a fixed order — first match wins:
 
 1. **CLI argument** (highest priority)
-2. **YAML — command scope** (`plugins.<name>.commands.<cmd>.<key>`)
-3. **YAML — plugin scope** (`plugins.<name>.<key>`)
-4. **YAML — global scope** (`global.<key>`)
-5. **Environment variable** (`CRAWLER_<UPPER_FIELD_NAME>`)
+2. **Environment variable** (`CRAWLER_<UPPER_FIELD_NAME>`)
+3. **YAML — command scope** (`plugins.<name>.commands.<cmd>.<key>`)
+4. **YAML — plugin scope** (`plugins.<name>.<key>`)
+5. **YAML — global scope** (`global.<key>`)
 6. **opt() default** (lowest priority)
 
 ### YAML config file layout
