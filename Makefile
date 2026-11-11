@@ -27,7 +27,7 @@ sync: ## install deps into .venv
 
 format: ## ruff autofix + format
 	$(call print_target)
-	$(UV_RUN) ruff check --fix $(SRC_FILES)
+	$(UV_RUN) ruff check --fix --exit-zero $(SRC_FILES)
 	$(UV_RUN) ruff format $(SRC_FILES)
 
 format-check: ## ruff format --check
