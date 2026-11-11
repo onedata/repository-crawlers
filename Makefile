@@ -40,7 +40,7 @@ static-analysis: ## ruff check
 
 type-check: ## mypy (src only)
 	$(call print_target)
-	$(UV_RUN) mypy --install-types --non-interactive $(SRC_TYPED)
+	$(UV_RUN) mypy $(SRC_TYPED)
 
 lint: format-check static-analysis type-check ## format-check + static-analysis + type-check
 	@:
