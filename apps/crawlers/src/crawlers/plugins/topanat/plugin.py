@@ -98,6 +98,8 @@ class TopanatPlugin(CrawlerPlugin[TopanatEntry, TopanatCrawlConfig]):
         """Yield seeded entries from the configured YAML file."""
         entries = _load_seeds(Path(ctx.config.seeds))
         console.info(f"Loaded {len(entries)} seeded entries from {ctx.config.seeds}")
+        if ctx.config.max_records is not None:
+            entries = entries[: ctx.config.max_records]
         for entry in entries:
             yield entry
 
