@@ -1,34 +1,46 @@
-from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
-from typing import TypedDict, assert_never, cast, Any
+"""HTTP access to EMPIAR and its public file listings."""
+
+import re
 
 from crawlers.core import Err, HttpClient, HttpFailure, JsonObject, Ok, Result
-from crawlers.ui import console
+from crawlers.plugins.empiar.models import ListedFile
 
-
-@dataclass(frozen=True)
-class EmpiarDatasetEntry:
-    """EMPIAR dataset dictionary."""
-
-    imageset: list[Any] = field(default_factory=list)
-    cross_references: list[Any] = field(default_factory=list)
-    title: str = ""
+_HREF_RE = re.compile(r'href="([^"?][^"]*)"')
 
 
 class EmpiarApiClient:
-    """
-    Stateless façade over `HttpClient` for the EMPIAR REST API.
+    """Thin HTTP facade for EMPIAR metadata and directory listings."""
 
-    Owns no session state — pass an open `HttpClient` and reuse it
-    across calls. Endpoints return `Result` so the caller decides how
-    to handle failures.
-    """
-
-    def __init__(self, http: HttpClient):
+    def __init__(
+        self,
+        http: HttpClient,
+        *,
+        emdb_base_url: str,
+    ) -> None:
         self._http = http
-        
+        self._emdb_base_url = emdb_base_url.rstrip("/")
+
     async def get_entry(
         self,
-        entry_id: str,
+        entry_id: int,
     ) -> Result[JsonObject, HttpFailure]:
+        """Fetch one EMPIAR entry's JSON metadata."""
         return await self._http.get_json_object(f"/entry/{entry_id}")
+
+    async def dir_exists(self, url: str) -> bool:
+        """Return whether `url` responds successfully to a HEAD request."""
+        result = await self._http.head(url)
+        return isinstance(result, Ok)
+
+    async def list_dir(self, url: str) -> list[ListedFile]:
+        """Return immediate children parsed from an Apache/nginx listing."""
+        result = await self._http.get_text(url)
+        if isinstance(result, Err):
+            return []
+
+        entries: list[ListedFile] = []
+        for href in _HREF_RE.findall(result.value):
+            if href in ("../", "/") or href.startswith("/"):
+                continue
+            entries.append(ListedFile(name=href, is_dir=href.endswith("/")))
+        return entries

@@ -1,22 +1,37 @@
-from pathlib import Path
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
-from typing import Any, Annotated
+from pathlib import Path
+from typing import Annotated, Any
 
-from crawlers.plugins.empiar.api import EmpiarApiClient
-from crawlers.core import (
-    CrawlerPlugin, HttpClient, Ok, Result, RunContext, CliPositional, CliAlias, CrawlConfig, HttpConfig
-)
 from confline import MutuallyExclusiveGroup, opt
+from crawlers.core import (
+    CliAlias,
+    CliPositional,
+    CrawlConfig,
+    CrawlerPlugin,
+    HttpClient,
+    HttpConfig,
+    Ok,
+    Result,
+    RunContext,
+)
 from crawlers.core.dataset import OnedataDataset, OnedataFile
+from crawlers.plugins.empiar.api import EmpiarApiClient
+from crawlers.plugins.empiar.files import EmpiarFileDiscovery
 
 
 class EmpiarApiConfig(HttpConfig):
     """Base HTTP config — also used by non-crawl commands."""
 
-    base_url: str = opt("https://www.ebi.ac.uk/empiar/api/entry/", description="EMPIAR API base URL")
-    emdb_base_url: str = opt("https://www.ebi.ac.uk/emdb/api/entry/", description="EMDB API base URL")
-    files_base_url: str = opt("https://ftp.ebi.ac.uk/empiar/world_availability/", description="EMPIAR API FTP base URL")
+    base_url: str = opt("https://www.ebi.ac.uk/empiar/api", description="EMPIAR API base URL")
+    emdb_base_url: str = opt(
+        "https://www.ebi.ac.uk/emdb/api/entry/",
+        description="EMDB API base URL",
+    )
+    files_base_url: str = opt(
+        "https://ftp.ebi.ac.uk/empiar/world_availability/",
+        description="EMPIAR API FTP base URL",
+    )
 
 
 class EmpiarSelection(MutuallyExclusiveGroup, required=True):
@@ -45,7 +60,7 @@ class EmpiarCrawlConfig(EmpiarSelection, EmpiarApiConfig, CrawlConfig, kw_only=T
     pass
 
 
-class EmpiarPlugin(CrawlerPlugin[dict, EmpiarCrawlConfig]):
+class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
     """Crawler for EMPIAR Cryo-EM datasets."""
 
     name = "empiar"
@@ -53,41 +68,51 @@ class EmpiarPlugin(CrawlerPlugin[dict, EmpiarCrawlConfig]):
     config_class = EmpiarCrawlConfig
 
     _api: EmpiarApiClient
-    _http: HttpClient
+    _files: EmpiarFileDiscovery
 
     async def setup(self, ctx: RunContext[EmpiarCrawlConfig], stack: AsyncExitStack) -> None:
-        http = await stack.enter_async_context(
-            HttpClient.from_config(ctx.config)
+        http = await stack.enter_async_context(HttpClient.from_config(ctx.config))
+        self._api = EmpiarApiClient(
+            http,
+            emdb_base_url=ctx.config.emdb_base_url,
         )
-        self._api = EmpiarApiClient(http)
+        self._files = EmpiarFileDiscovery(
+            self._api,
+            files_base_url=ctx.config.files_base_url,
+        )
 
     def run_context_name(self, config: EmpiarCrawlConfig) -> str:
-        return "selected"
+        if config.entries:
+            if len(config.entries) == 1:
+                return str(config.entries[0])
+            return f"selected-{len(config.entries)}"
+
+        if config.ids_file:
+            return config.ids_file.stem
+
+        return "all"
 
     async def iterate_datasets(
         self,
         ctx: RunContext[EmpiarCrawlConfig],
-    ) -> AsyncIterator[str]:
+    ) -> AsyncIterator[int]:
         for entry_id in ctx.config.entries:
             yield entry_id
 
     async def process(
         self,
-        entry_id: str,
+        entry_id: int,
         /,
     ) -> Result[OnedataDataset, Any] | None:
         dataset = OnedataDataset(
             name=f"Template EMPIAR dataset {entry_id}",
-            target_dir=entry_id,
+            target_dir=str(entry_id),
             pid=None,
             metadata_xml=None,
             files=(
                 OnedataFile(
                     path="metadata.json",
-                    url=(
-                        "https://www.ebi.ac.uk/empiar/api/entry/"
-                        f"{entry_id}"
-                    ),
+                    url=(f"https://www.ebi.ac.uk/empiar/api/entry/{entry_id}"),
                 ),
             ),
         )
