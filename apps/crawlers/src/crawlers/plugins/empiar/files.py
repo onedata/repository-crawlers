@@ -7,6 +7,7 @@ from urllib.parse import urljoin
 
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
+from crawlers.ui import console
 
 _GAIN_KEYWORDS = (
     "gain",
@@ -49,16 +50,23 @@ class EmpiarFileDiscovery:
         """Discover the movie set, gain file, and movie glob for one entry."""
         movies_directory = await self.find_movies_directory(entry_id, directory_hint)
         if not movies_directory:
+            console.debug(
+                f"EMPIAR-{entry_id}: movie directory not found for hint {directory_hint!r}"
+            )
             return None
 
         gain_file = await self.find_gain_file(entry_id, movies_directory)
         if not gain_file:
+            console.debug(f"EMPIAR-{entry_id}: gain file not found near {movies_directory}")
             return None
 
         entries = await self._api.list_dir(movies_directory)
         file_names = [entry.name for entry in entries if not entry.is_dir]
         file_pattern = _guess_filepattern(file_names)
         if not file_pattern:
+            console.debug(
+                f"EMPIAR-{entry_id}: no supported movie files found in {movies_directory}"
+            )
             return None
 
         movies = _file_urls_by_pattern(movies_directory, entries, file_pattern)
