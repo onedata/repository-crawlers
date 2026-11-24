@@ -1,8 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import unquote, urlparse
 
 from confline import opt
 from confline.config.base import ConfigBase
@@ -18,16 +17,11 @@ from crawlers.core import (
     Result,
     RunContext,
 )
-from crawlers.core.dataset import OnedataDataset, OnedataFile
-from crawlers.core.result import JsonObject
+from crawlers.core.dataset import OnedataDataset
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
+from crawlers.plugins.empiar.parser import parse_empiar_entry, pick_movie_imageset
 from crawlers.ui import console
-
-MOVIE_CATEGORY_PRIORITY = [
-    "micrographs - multiframe",
-    "micrographs - multi-frame",
-]
 
 
 class EmpiarApiConfig(HttpConfig):
@@ -135,9 +129,11 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
 
     def run_context_name(self, config: EmpiarCrawlConfig) -> str:
         if config.entries:
-            if len(config.entries) == 1:
-                return str(config.entries[0])
-            return f"selected-{len(config.entries)}"
+            return (
+                str(config.entries[0])
+                if len(config.entries) == 1
+                else f"selected-{len(config.entries)}"
+            )
 
         if config.ids_file:
             return config.ids_file.stem
@@ -209,7 +205,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: no metadata returned")
             return None
 
-        imageset = _pick_movie_imageset(entry.get("imagesets", []))
+        imageset = pick_movie_imageset(entry.get("imagesets", []))
         if not imageset:
             console.debug(f"Skipping EMPIAR-{entry_id}: no movie imageset found")
             return None
@@ -223,43 +219,4 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: movie and gain discovery failed")
             return None
 
-        title = entry.get("title", "")
-        root_dir = f"EMPIAR-{entry_id}"
-        dataset_name = f"{root_dir} - {title}" if title else root_dir
-
-        files = [
-            OnedataFile(
-                path=_filename_from_url(url),
-                url=url,
-            )
-            for url in discovered.movies
-        ]
-        files.append(OnedataFile(path=_filename_from_url(discovered.gain), url=discovered.gain))
-
-        dataset = OnedataDataset(
-            name=dataset_name,
-            target_dir=f"EMPIAR-{entry_id}",
-            pid=None,
-            metadata_xml=None,
-            files=tuple(files),
-        )
-
-        return Ok(dataset)
-
-
-def _filename_from_url(url: str) -> str:
-    path = unquote(urlparse(url).path)
-    return PurePosixPath(path).name
-
-
-def _pick_movie_imageset(imagesets: list[JsonObject]) -> JsonObject | None:
-    if not imagesets:
-        return None
-    for wanted in MOVIE_CATEGORY_PRIORITY:
-        for im in imagesets:
-            if (im.get("category") or "").lower() == wanted:
-                return im
-    for im in imagesets:
-        if "multiframe" in (im.get("category") or "").lower():
-            return im
-    return imagesets[0]
+        return Ok(parse_empiar_entry(entry_id, entry, imageset, discovered))
