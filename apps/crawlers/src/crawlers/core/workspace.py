@@ -58,7 +58,7 @@ class RunContext[ConfigT]:
 
         if config_snapshot:
             (self.run_dir / "config.json").write_text(
-                json.dumps(config_snapshot, indent=2, ensure_ascii=False)
+                json.dumps(config_snapshot, indent=2, ensure_ascii=False, default=str)
             )
 
         self._started_at = datetime.now(UTC).isoformat()
