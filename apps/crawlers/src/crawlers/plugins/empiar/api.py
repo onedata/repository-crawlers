@@ -2,7 +2,7 @@
 
 import re
 
-from crawlers.core import Err, HttpClient, HttpFailure, JsonObject, Ok, Result
+from crawlers.core import Err, HttpClient, JsonObject, Ok
 from crawlers.plugins.empiar.models import ListedFile
 
 _HREF_RE = re.compile(r'href="([^"?][^"]*)"')
@@ -20,12 +20,13 @@ class EmpiarApiClient:
         self._http = http
         self._emdb_base_url = emdb_base_url.rstrip("/")
 
-    async def get_entry(
-        self,
-        entry_id: int,
-    ) -> Result[JsonObject, HttpFailure]:
+    async def get_entry(self, entry_id: int) -> JsonObject:
         """Fetch one EMPIAR entry's JSON metadata."""
-        return await self._http.get_json_object(f"/entry/{entry_id}")
+        result = await self._http.get_json_object(f"/entry/{entry_id}")
+        if isinstance(result, Err):
+            return {}
+        entry = result.value.get(f"EMPIAR-{entry_id}")
+        return entry if isinstance(entry, dict) else {}
 
     async def dir_exists(self, url: str) -> bool:
         """Return whether `url` responds successfully to a HEAD request."""

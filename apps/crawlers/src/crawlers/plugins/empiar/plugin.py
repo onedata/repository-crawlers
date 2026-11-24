@@ -1,7 +1,8 @@
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Any
+from urllib.parse import unquote, urlparse
 
 from confline import MutuallyExclusiveGroup, opt
 from crawlers.core import (
@@ -16,8 +17,14 @@ from crawlers.core import (
     RunContext,
 )
 from crawlers.core.dataset import OnedataDataset, OnedataFile
+from crawlers.core.result import JsonObject
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
+
+MOVIE_CATEGORY_PRIORITY = [
+    "micrographs - multiframe",
+    "micrographs - multi-frame",
+]
 
 
 class EmpiarApiConfig(HttpConfig):
@@ -104,17 +111,55 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         entry_id: int,
         /,
     ) -> Result[OnedataDataset, Any] | None:
+        entry = await self._api.get_entry(entry_id)
+        imageset = _pick_movie_imageset(entry.get("imagesets", []))
+        if not imageset:
+            return None
+        directory_hint = imageset.get("directory")
+        if not directory_hint:
+            return None
+
+        discovered = await self._files.get_movies(entry_id, directory_hint)
+        if discovered is None:
+            return None
+
+        title = entry.get("title", "")
+        root_dir = f"EMPIAR-{entry_id}"
+        dataset_name = f"{root_dir} - {title}" if title else root_dir
+
+        files = [
+            OnedataFile(
+                path=_filename_from_url(url),
+                url=url,
+            )
+            for url in discovered.movies
+        ]
+        files.append(OnedataFile(path=_filename_from_url(discovered.gain), url=discovered.gain))
+
         dataset = OnedataDataset(
-            name=f"Template EMPIAR dataset {entry_id}",
-            target_dir=str(entry_id),
+            name=dataset_name,
+            target_dir=f"EMPIAR-{entry_id}",
             pid=None,
             metadata_xml=None,
-            files=(
-                OnedataFile(
-                    path="metadata.json",
-                    url=(f"https://www.ebi.ac.uk/empiar/api/entry/{entry_id}"),
-                ),
-            ),
+            files=tuple(files),
         )
 
         return Ok(dataset)
+
+
+def _filename_from_url(url: str) -> str:
+    path = unquote(urlparse(url).path)
+    return PurePosixPath(path).name
+
+
+def _pick_movie_imageset(imagesets: list[JsonObject]) -> JsonObject | None:
+    if not imagesets:
+        return None
+    for wanted in MOVIE_CATEGORY_PRIORITY:
+        for im in imagesets:
+            if (im.get("category") or "").lower() == wanted:
+                return im
+    for im in imagesets:
+        if "multiframe" in (im.get("category") or "").lower():
+            return im
+    return imagesets[0]
