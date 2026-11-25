@@ -16,7 +16,7 @@ from crawlers.core import (
     ResponseFailure,
     Result,
 )
-from crawlers.plugins.empiar.models import ListedFile
+from crawlers.plugins.empiar.models import ListedFile, ParsedSearchPage
 
 _DIRECTORY_ENTRY_HREF_PATTERN = re.compile(r'href="([^"?][^"]*)"')
 
@@ -74,14 +74,23 @@ class EmpiarApiClient:
             if isinstance(result, Err):
                 return Err(result.value)
 
-            page_ids, page_size_received, hit_count = _parse_search_page(result.value)
-            if page_size_received == 0:
+            page = _parse_search_page(result.value)
+            if page is None:
+                return Err(
+                    ResponseFailure(
+                        status=HTTPStatus.OK,
+                        method="GET",
+                        url=self._search_base_url,
+                        body="expected 'entries' list and integer 'hitCount'",
+                    )
+                )
+            if page.received_count == 0:
                 return Ok(sorted(entry_ids))
 
-            entry_ids.extend(page_ids)
-            start += page_size_received
+            entry_ids.extend(page.entry_ids)
+            start += page.received_count
 
-            if hit_count is not None and start >= hit_count:
+            if start >= page.hit_count:
                 return Ok(sorted(entry_ids))
 
     async def get_emdb_entry(self, cross_reference: str) -> Result[JsonObject, HttpFailure]:
@@ -105,11 +114,12 @@ def _parse_directory_listing(html: str) -> list[ListedFile]:
     return entries
 
 
-def _parse_search_page(page: JsonObject) -> tuple[list[int], int, int | None]:
+def _parse_search_page(page: JsonObject) -> ParsedSearchPage | None:
     """Extract numeric accessions, received count, and total hit count from a page."""
     entries = page.get("entries", [])
-    if not isinstance(entries, list):
-        return [], 0, None
+    hit_count = page.get("hitCount")
+    if not isinstance(entries, list) or not isinstance(hit_count, int):
+        return None
 
     entry_ids: list[int] = []
     for entry in entries:
@@ -124,8 +134,11 @@ def _parse_search_page(page: JsonObject) -> tuple[list[int], int, int | None]:
         if numeric_id.isdigit():
             entry_ids.append(int(numeric_id))
 
-    hit_count = page.get("hitCount")
-    return entry_ids, len(entries), hit_count if isinstance(hit_count, int) else None
+    return ParsedSearchPage(
+        entry_ids=entry_ids,
+        received_count=len(entries),
+        hit_count=hit_count,
+    )
 
 
 def _build_search_query(

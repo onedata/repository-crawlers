@@ -78,3 +78,15 @@ async def test_get_entry_ids_sorts_ids_across_pages() -> None:
     result = await _client(http).get_entry_ids(page_size=2)
 
     assert result == Ok([10001, 10100, 10305])
+
+
+async def test_get_entry_ids_rejects_page_without_hit_count() -> None:
+    http = AsyncMock(spec=HttpClient)
+    http.get_json_object.return_value = Ok({"entries": []})
+
+    result = await _client(http).get_entry_ids()
+
+    assert isinstance(result, Err)
+    assert isinstance(result.value, ResponseFailure)
+    assert result.value.status == 200
+    assert "hitCount" in result.value.body
