@@ -20,7 +20,13 @@ from crawlers.core import (
 from crawlers.core.dataset import OnedataDataset
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
-from crawlers.plugins.empiar.parser import parse_empiar_entry, pick_movie_imageset
+from crawlers.plugins.empiar.parser import (
+    find_emdb_cross_reference,
+    parse_emdb_microscopy,
+    parse_empiar_entry,
+    pick_movie_imageset,
+    resolve_microscopy_params,
+)
 from crawlers.ui import console
 
 
@@ -219,4 +225,13 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: movie and gain discovery failed")
             return None
 
-        return Ok(parse_empiar_entry(entry_id, entry, imageset, discovered))
+        emdb_metadata = None
+        emdb_cross_reference = find_emdb_cross_reference(entry)
+        if emdb_cross_reference is not None:
+            emdb_entry = await self._api.get_emdb_entry(emdb_cross_reference)
+            if emdb_entry is not None:
+                emdb_metadata = parse_emdb_microscopy(emdb_entry)
+
+        microscopy = resolve_microscopy_params(imageset, emdb_metadata)
+        dataset = parse_empiar_entry(entry_id, entry, imageset, discovered, microscopy)
+        return Ok(dataset) if dataset is not None else None

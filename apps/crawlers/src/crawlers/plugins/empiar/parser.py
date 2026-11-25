@@ -1,5 +1,7 @@
 """Pure EMPIAR entry-to-dataset mapping with DataCite metadata."""
 
+import json
+import re
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlparse
 
@@ -18,8 +20,15 @@ from crawlers.metadata.datacite import (
     RelatedIdentifierType,
     RelationType,
 )
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles
+from crawlers.plugins.empiar.models import (
+    EmdbMicroscopyMetadata,
+    EmpiarDatasetFiles,
+    GainParams,
+    MicroscopyParams,
+    ScipionParams,
+)
 from crawlers.plugins.utils.datetime import year_from_iso
+from crawlers.ui import console
 
 _MOVIE_CATEGORY_PRIORITY = (
     "micrographs - multiframe",
@@ -29,9 +38,21 @@ _PUBLISHER = "Electron Microscopy Public Image Archive (EMPIAR)"
 _RESOURCE_TYPE_GENERAL = "Dataset"
 _RESOURCE_TYPE_VALUE = "Cryo-electron microscopy image dataset"
 _DEFAULT_SUBJECT = "Cryogenic electron microscopy"
+_DEFAULT_SPHERICAL_ABERRATION = 2.7
+_DEFAULT_DOSE_PER_FRAME = 1.0
+
+_DEGREES_TO_ROTATION_CODE = {0: 0, 90: 1, 180: 2, 270: 3}
+
+# MotionCor2/3 gain rotation code: 0/1/2/3 = 0/90/180/270 degrees.
+_GAIN_ROTATION_PATTERN = re.compile(
+    r"r\s*/\s*f\s*(?P<rot>[0-3])(?:\s*/\s*(?P<flip>[0-2]))?", re.IGNORECASE
+)
+_GAIN_DEGREES_PATTERN = re.compile(r"(?P<deg>\d{1,3})\s*(?:°|degrees?)\s*rotation", re.IGNORECASE)
+_GAIN_FLIP_UPSIDE_PATTERN = re.compile(r"flip\s+upside\s+down", re.IGNORECASE)
+_GAIN_FLIP_LEFTRIGHT_PATTERN = re.compile(r"flip\s+left\s*-?\s*right", re.IGNORECASE)
 
 
-def pick_movie_imageset(imagesets: object) -> JsonObject | None:
+def pick_movie_imageset(imagesets: JsonObject) -> JsonObject | None:
     """Select the imageset most likely to contain raw movie frames."""
     if not isinstance(imagesets, list):
         return None
@@ -49,13 +70,143 @@ def pick_movie_imageset(imagesets: object) -> JsonObject | None:
     return candidates[0] if candidates else None
 
 
+def parse_emdb_microscopy(data: JsonObject) -> EmdbMicroscopyMetadata | None:
+    """Extract microscopy values from a raw EMDB entry."""
+    spherical_aberration = None
+    total_dose = None
+    frame_count = None
+
+    structure_determinations = _nested_object_list(
+        data,
+        "structure_determination_list",
+        "structure_determination",
+    )
+    for structure_determination in structure_determinations:
+        microscopies = _nested_object_list(
+            structure_determination,
+            "microscopy_list",
+            "microscopy",
+        )
+        for microscopy in microscopies:
+            if spherical_aberration is None:
+                spherical_aberration = _optional_float(
+                    _nested_value(microscopy, "nominal_cs", "valueOf_")
+                )
+
+            image_recordings = _nested_object_list(
+                microscopy,
+                "image_recording_list",
+                "image_recording",
+            )
+            for image_recording in image_recordings:
+                if total_dose is None:
+                    total_dose = _optional_float(
+                        _nested_value(
+                            image_recording,
+                            "average_electron_dose_per_image",
+                            "valueOf_",
+                        )
+                    )
+
+                if frame_count is None:
+                    frame_count = _optional_frame_count(
+                        _nested_value(
+                            image_recording,
+                            "digitization_details",
+                            "frames_per_image",
+                        )
+                    )
+
+    if spherical_aberration is None and total_dose is None and frame_count is None:
+        return None
+
+    return EmdbMicroscopyMetadata(
+        spherical_aberration=spherical_aberration,
+        total_dose=total_dose,
+        frame_count=frame_count,
+    )
+
+
+def find_emdb_cross_reference(entry: JsonObject) -> str | None:
+    """Return the first normalized EMDB cross-reference in an EMPIAR entry."""
+    cross_references = entry.get("cross_references", [])
+    if not isinstance(cross_references, list):
+        return None
+
+    for cross_reference in cross_references:
+        normalized_reference = str(cross_reference).strip().upper()
+        if normalized_reference.startswith("EMD-"):
+            return normalized_reference
+
+    return None
+
+
+def resolve_microscopy_params(
+    imageset: JsonObject,
+    emdb_metadata: EmdbMicroscopyMetadata | None,
+) -> MicroscopyParams:
+    """Resolve Scipion microscopy parameters using EMDB data and defaults."""
+    spherical_aberration = _DEFAULT_SPHERICAL_ABERRATION
+    dose_per_frame = _DEFAULT_DOSE_PER_FRAME
+
+    if emdb_metadata is None:
+        return MicroscopyParams(spherical_aberration, dose_per_frame)
+
+    if emdb_metadata.spherical_aberration is not None:
+        spherical_aberration = emdb_metadata.spherical_aberration
+
+    frame_count = (
+        _optional_frame_count(imageset.get("frames_per_image")) or emdb_metadata.frame_count
+    )
+    if emdb_metadata.total_dose is not None and frame_count:
+        dose_per_frame = round(emdb_metadata.total_dose / frame_count, 4)
+
+    return MicroscopyParams(spherical_aberration, dose_per_frame)
+
+
+def parse_scipion_params(
+    entry_id: int,
+    imageset: JsonObject,
+    discovered: EmpiarDatasetFiles,
+    microscopy: MicroscopyParams,
+) -> ScipionParams | None:
+    gain_params = _parse_gain_orientation(imageset)
+
+    if gain_params is None:
+        console.debug(f"Skipping EMPIAR-{entry_id}: gain orientation not found")
+        return None
+
+    sampling_rate = _parse_sampling_rate(imageset)
+
+    destination_dir = f"EMPIAR-{entry_id}"
+    moviespath = f"./{destination_dir}/"
+    gain_filename = _get_filename_from_url(discovered.gain)
+    gain = f"{moviespath}{gain_filename}"
+    return ScipionParams(
+        moviespath=moviespath,
+        filepatern=discovered.pattern,
+        sa=microscopy.spherical_aberration,
+        ac=0.1,
+        sr=sampling_rate,
+        dose=microscopy.dose_per_frame,
+        gain=gain,
+        gainRot=gain_params.rotation,
+        gainFlip=gain_params.flip,
+    )
+
+
 def parse_empiar_entry(
     entry_id: int,
     entry: JsonObject,
     imageset: JsonObject,
     discovered: EmpiarDatasetFiles,
-) -> OnedataDataset:
+    microscopy: MicroscopyParams,
+) -> OnedataDataset | None:
     """Map one resolved EMPIAR entry into an Onedata dataset."""
+    scipion_params = parse_scipion_params(entry_id, imageset, discovered, microscopy)
+    if scipion_params is None:
+        return None
+
     accession = f"EMPIAR-{entry_id}"
     title = _as_text(entry.get("title"))
     dataset_name = f"{accession} - {title}" if title else accession
@@ -68,7 +219,7 @@ def parse_empiar_entry(
         )
     )
 
-    metadata = _build_datacite_record(entry_id, entry, imageset)
+    metadata = _build_datacite_record(entry_id, entry, imageset, scipion_params)
     return OnedataDataset(
         name=dataset_name,
         target_dir=accession,
@@ -78,10 +229,63 @@ def parse_empiar_entry(
     )
 
 
+def _parse_sampling_rate(imageset: JsonObject) -> float:
+    for field_name in ("pixel_width", "pixel_height"):
+        sampling_rate = _optional_float(imageset.get(field_name))
+        if sampling_rate is not None:
+            return sampling_rate
+    return 1.0
+
+
+def _parse_gain_orientation(imageset: JsonObject) -> GainParams | None:
+    """
+    Many EMPIAR depositors indicate in 'details' how to rotate or flip the
+    gain to match the movies' orientation (e.g. EMPIAR-10305: "TIFF files
+    have a 270° rotation with the gain reference (r/f 3)"; EMPIAR-10352:
+    "use gain.mrc with 90 degree rotation and flip upside down"). If this is
+    not corrected, MotionCor2/3 detects the dimension mismatch and skips
+    motion correction for ALL movies without raising any error visible in
+    the Scipion log (only in run.stderr), and the protocol ends in 'failed'
+    despite displaying "DONE N/N".
+
+    Return GainParams(rotation, flip) as MotionCor2/3 codes (0-3 and 0-2), or
+    None if no clue was found in the text.
+    """
+    details = _as_text(imageset.get("details"))
+
+    if not details:
+        return None
+
+    orientation_match = _GAIN_ROTATION_PATTERN.search(details)
+    if orientation_match:
+        rotation_code = int(orientation_match.group("rot"))
+        flip_code = 0
+        if orientation_match.group("flip") is not None:
+            flip_code = int(orientation_match.group("flip"))
+        return GainParams(rotation_code, flip_code)
+
+    rotation: int | None = None
+    degrees_match = _GAIN_DEGREES_PATTERN.search(details)
+    if degrees_match:
+        rotation = _DEGREES_TO_ROTATION_CODE.get(int(degrees_match.group("deg")))
+
+    flip: int | None = None
+    if _GAIN_FLIP_UPSIDE_PATTERN.search(details):
+        flip = 1
+    elif _GAIN_FLIP_LEFTRIGHT_PATTERN.search(details):
+        flip = 2
+
+    if rotation is None and flip is None:
+        return None
+
+    return GainParams(rotation or 0, flip or 0)
+
+
 def _build_datacite_record(
     entry_id: int,
     entry: JsonObject,
     imageset: JsonObject,
+    scipion_params: ScipionParams,
 ) -> DataCiteRecord:
     """Map EMPIAR metadata fields into a DataCite record."""
     accession = f"EMPIAR-{entry_id}"
@@ -106,7 +310,7 @@ def _build_datacite_record(
         resource_type_value=_RESOURCE_TYPE_VALUE,
         subjects=_build_subjects(entry, imageset),
         dates=_build_dates(entry),
-        descriptions=_build_descriptions(entry_id, imageset),
+        descriptions=_build_descriptions(entry_id, imageset, scipion_params),
         related_identifiers=_build_related_identifiers(entry),
     )
 
@@ -227,7 +431,9 @@ def _build_dates(entry: JsonObject) -> list[Date]:
     return dates
 
 
-def _build_descriptions(entry_id: int, imageset: JsonObject) -> list[Description]:
+def _build_descriptions(
+    entry_id: int, imageset: JsonObject, scipion_params: ScipionParams
+) -> list[Description]:
     """Build abstract and technical descriptions from the selected imageset."""
     descriptions: list[Description] = []
     name = _as_text(imageset.get("name"))
@@ -237,6 +443,17 @@ def _build_descriptions(entry_id: int, imageset: JsonObject) -> list[Description
     details = _as_text(imageset.get("details"))
     if details:
         descriptions.append(Description(value=details, description_type="TechnicalInfo"))
+
+    scipion = Description(
+        value=json.dumps(
+            scipion_params,
+            indent=2,
+            ensure_ascii=False,
+            sort_keys=True,
+        ),
+        description_type="TechnicalInfo",
+    )
+    descriptions.append(scipion)
 
     return descriptions or [Description(value=f"EMPIAR-{entry_id} image dataset")]
 
@@ -282,3 +499,45 @@ def _get_first_text(*values: object) -> str | None:
 def _as_text(value: object) -> str:
     """Return a stripped string value, treating other values as empty."""
     return value.strip() if isinstance(value, str) else ""
+
+
+def _nested_object_list(
+    data: JsonObject,
+    container_key: str,
+    list_key: str,
+) -> list[JsonObject]:
+    """Return dictionaries stored in a nested API list, or an empty list."""
+    container = data.get(container_key)
+    if not isinstance(container, dict):
+        return []
+
+    value = container.get(list_key)
+    if not isinstance(value, list):
+        return []
+
+    return [item for item in value if isinstance(item, dict)]
+
+
+def _nested_value(data: JsonObject, container_key: str, value_key: str) -> object:
+    """Return a value from a nested API object, or None if it is absent."""
+    container = data.get(container_key)
+    return container.get(value_key) if isinstance(container, dict) else None
+
+
+def _optional_float(value: object) -> float | None:
+    """Convert an optional API value to a float."""
+    try:
+        return float(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _optional_frame_count(value: object) -> int | None:
+    """Parse an EMDB frame count, including range-like values such as ``1-40``."""
+    if value is None:
+        return None
+
+    try:
+        return int(str(value).split("-")[-1])
+    except ValueError:
+        return None

@@ -5,7 +5,7 @@ import re
 from crawlers.core import Err, HttpClient, JsonObject, Ok
 from crawlers.plugins.empiar.models import ListedFile
 
-_HREF_RE = re.compile(r'href="([^"?][^"]*)"')
+_DIRECTORY_ENTRY_HREF_PATTERN = re.compile(r'href="([^"?][^"]*)"')
 
 
 class EmpiarApiClient:
@@ -36,7 +36,7 @@ class EmpiarApiClient:
             return []
 
         entries: list[ListedFile] = []
-        for href in _HREF_RE.findall(result.value):
+        for href in _DIRECTORY_ENTRY_HREF_PATTERN.findall(result.value):
             if href in ("../", "/") or href.startswith("/"):
                 continue
             entries.append(ListedFile(name=href, is_dir=href.endswith("/")))
@@ -88,6 +88,13 @@ class EmpiarApiClient:
 
             if isinstance(hit_count, int) and start >= hit_count:
                 return sorted(entry_ids)
+
+    async def get_emdb_entry(self, cross_reference: str) -> JsonObject | None:
+        """Fetch the raw EMDB entry for a cross-reference."""
+        result = await self._http.get_json_object(f"{self._emdb_base_url}/{cross_reference}")
+        if isinstance(result, Err):
+            return None
+        return result.value
 
 
 def _build_search_query(
