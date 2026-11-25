@@ -65,7 +65,13 @@ class _GainParams:
 
 
 def pick_movie_imageset(imagesets: object) -> JsonObject | None:
-    """Select the imageset most likely to contain raw movie frames."""
+    """
+    Select the imageset most likely to contain raw movie frames.
+
+    Prefer the known multiframe category spellings, then any category
+    containing ``multiframe``. If no category matches, preserve the legacy
+    behavior of returning the first valid imageset.
+    """
     if not isinstance(imagesets, list):
         return None
 
@@ -83,7 +89,14 @@ def pick_movie_imageset(imagesets: object) -> JsonObject | None:
 
 
 def parse_emdb_microscopy(data: JsonObject) -> EmdbMicroscopyMetadata | None:
-    """Extract microscopy values from a raw EMDB entry."""
+    """
+    Extract spherical aberration, total image dose, and frame count from EMDB.
+
+    EMDB publishes the accumulated electron dose per image/movie, not the
+    dose per frame. This function preserves that total; ``resolve_microscopy_params``
+    divides it by the best available frame count later. Return None when the
+    response contains none of the three usable values.
+    """
     spherical_aberration = None
     total_dose = None
     frame_count = None
@@ -140,7 +153,7 @@ def parse_emdb_microscopy(data: JsonObject) -> EmdbMicroscopyMetadata | None:
 
 
 def find_emdb_cross_reference(entry: JsonObject) -> str | None:
-    """Return the first normalized EMDB cross-reference in an EMPIAR entry."""
+    """Return the first normalized ``EMD-`` cross-reference in an EMPIAR entry."""
     cross_references = entry.get("cross_references", [])
     if not isinstance(cross_references, list):
         return None
@@ -159,7 +172,14 @@ def resolve_microscopy_params(
     imageset: JsonObject,
     emdb_metadata: EmdbMicroscopyMetadata | None,
 ) -> MicroscopyParams:
-    """Resolve Scipion microscopy parameters using EMDB data and defaults."""
+    """
+    Resolve Scipion spherical aberration and per-frame dose.
+
+    Start with the legacy defaults of 2.7 mm and 1.0 e/A^2 per frame. Prefer
+    EMDB spherical aberration when present. For dose, divide EMDB's total
+    accumulated image dose by the EMPIAR imageset frame count, falling back
+    to the EMDB frame count, and round the result to four decimal places.
+    """
     spherical_aberration = _DEFAULT_SPHERICAL_ABERRATION
     dose_per_frame = _DEFAULT_DOSE_PER_FRAME
 
@@ -184,6 +204,14 @@ def parse_scipion_params(
     discovered: EmpiarDatasetFiles,
     microscopy: MicroscopyParams,
 ) -> ScipionParams | None:
+    """
+    Build parameters for the Scipion ``2D Xmipp`` workflow.
+
+    Unlike the legacy script, the crawler requires an orientation clue for a
+    discovered gain file. Return None when rotation and flip cannot be parsed,
+    allowing the plugin to skip an input that would otherwise fail silently
+    during MotionCor2/3 correction.
+    """
     gain_params = _parse_gain_orientation(imageset)
 
     if gain_params is None:
@@ -216,7 +244,13 @@ def parse_empiar_entry(
     discovered: EmpiarDatasetFiles,
     microscopy: MicroscopyParams,
 ) -> OnedataDataset | None:
-    """Map one resolved EMPIAR entry into an Onedata dataset."""
+    """
+    Map a resolved EMPIAR entry and its discovered files into an Onedata dataset.
+
+    The DataCite technical descriptions include the selected imageset details
+    and serialized Scipion workflow parameters. Return None when those workflow
+    parameters cannot be constructed safely.
+    """
     scipion_params = parse_scipion_params(entry_id, imageset, discovered, microscopy)
     if scipion_params is None:
         return None
@@ -244,6 +278,7 @@ def parse_empiar_entry(
 
 
 def _parse_sampling_rate(imageset: JsonObject) -> float:
+    """Read pixel width or height as A/px, falling back to the legacy value 1.0."""
     for field_name in ("pixel_width", "pixel_height"):
         sampling_rate = _optional_float(imageset.get(field_name))
         if sampling_rate is not None:
@@ -262,8 +297,8 @@ def _parse_gain_orientation(imageset: JsonObject) -> _GainParams | None:
     the Scipion log (only in run.stderr), and the protocol ends in 'failed'
     despite displaying "DONE N/N".
 
-    Return rotation and flip as MotionCor2/3 codes (0-3 and 0-2), or
-    None if no clue was found in the text.
+    Return rotation and flip as MotionCor2/3 codes (0-3 and 0-2), defaulting
+    a missing component to zero. Return None if no orientation clue is found.
     """
     details = _as_text(imageset.get("details"))
 

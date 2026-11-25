@@ -1,4 +1,4 @@
-"""Data contracts shared by the EMPIAR API and file discovery layers."""
+"""Data contracts shared across the EMPIAR crawler layers."""
 
 __author__ = "Mateusz Zajac"
 __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
@@ -10,7 +10,7 @@ from typing import TypedDict
 
 @dataclass(frozen=True)
 class EmpiarDatasetFiles:
-    """Movie and gain files selected for one EMPIAR entry."""
+    """Movie URLs, gain URL, and Scipion movie glob selected for one entry."""
 
     movies: list[str]
     gain: str
@@ -27,7 +27,7 @@ class ListedFile:
 
 @dataclass(frozen=True)
 class EmdbMicroscopyMetadata:
-    """Microscopy metadata returned by EMDB API."""
+    """Optional EMDB values, with total dose still accumulated per image/movie."""
 
     spherical_aberration: float | None
     total_dose: float | None
@@ -36,14 +36,14 @@ class EmdbMicroscopyMetadata:
 
 @dataclass(frozen=True)
 class MicroscopyParams:
-    """Microscopy parameters used by the Scipion workflow."""
+    """Resolved spherical aberration and per-frame dose used by Scipion."""
 
     spherical_aberration: float
     dose_per_frame: float
 
 
 class ScipionParams(TypedDict):
-    """Params used by '2D Xmipp' Scipion workflow."""
+    """Exact template keys expected by the Scipion ``2D Xmipp`` workflow."""
 
     moviespath: str
     filepatern: str

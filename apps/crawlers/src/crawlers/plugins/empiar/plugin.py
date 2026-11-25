@@ -49,7 +49,7 @@ class _SelectedMovieImageset:
 
 
 class EmpiarApiConfig(HttpConfig):
-    """Base HTTP config — also used by non-crawl commands."""
+    """HTTP endpoints and retry settings used by the EMPIAR crawler."""
 
     base_url: str = opt("https://www.ebi.ac.uk/empiar/api", description="EMPIAR API base URL")
 
@@ -200,7 +200,13 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         self,
         ctx: RunContext[EmpiarCrawlConfig],
     ) -> AsyncIterator[int]:
-        """Yield selected EMPIAR entry IDs in deterministic order."""
+        """
+        Yield EMPIAR IDs selected positionally, from a file, or by search range.
+
+        EBI range-search results are sorted by the API facade because their
+        upstream order is not stable. Explicit positional and file selections
+        retain the order supplied by the user.
+        """
         iterator: AsyncIterator[int]
 
         if ctx.config.entries:
@@ -229,7 +235,14 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         entry_id: int,
         /,
     ) -> Result[OnedataDataset, Any] | None:
-        """Fetch, enrich, and map one EMPIAR entry to an Onedata dataset."""
+        """
+        Fetch, discover, enrich, and map one EMPIAR entry.
+
+        Required EMPIAR metadata and file-listing failures are propagated as
+        ``Err``. Entries without a usable movie imageset, gain, movie pattern,
+        or gain orientation are skipped. EMDB enrichment is optional and falls
+        back to legacy microscopy defaults when unavailable.
+        """
         entry_result = await self._api_client.get_entry(entry_id)
         if isinstance(entry_result, Err):
             return entry_result
@@ -275,7 +288,12 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         entry_id: int,
         entry: JsonObject,
     ) -> EmdbMicroscopyMetadata | None:
-        """Fetch and parse optional EMDB microscopy metadata."""
+        """
+        Fetch and parse optional EMDB microscopy metadata.
+
+        EMDB transport failures are logged at debug level and intentionally
+        return None so downstream resolution uses the legacy defaults.
+        """
         cross_reference = find_emdb_cross_reference(entry)
         if cross_reference is None:
             return None
@@ -295,7 +313,7 @@ def _select_movie_imageset(
     entry_id: int,
     entry: JsonObject,
 ) -> _SelectedMovieImageset | None:
-    """Select a movie imageset and validate its directory hint."""
+    """Select a movie imageset and require a non-empty string directory hint."""
     imageset = pick_movie_imageset(entry.get("imagesets", []))
     if not imageset:
         console.debug(f"Skipping EMPIAR-{entry_id}: no movie imageset found")

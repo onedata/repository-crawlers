@@ -40,12 +40,18 @@ class EmpiarApiClient:
         self._search_base_url = search_base_url
 
     async def get_entry(self, entry_id: int) -> Result[JsonObject, HttpFailure]:
-        """Fetch one EMPIAR entry's JSON metadata."""
+        """Fetch and unwrap one accession-keyed EMPIAR metadata record."""
         result = await self._http.get_json_object(f"/entry/{entry_id}")
         return result.map(lambda data: _extract_entry(data, entry_id))
 
     async def dir_exists(self, url: str) -> Result[bool, HttpFailure]:
-        """Return whether `url` responds successfully to a HEAD request."""
+        """
+        Check a directory URL with HEAD.
+
+        A 404 response becomes ``Ok(False)``. Other HTTP and transport
+        failures remain ``Err`` so discovery does not mistake an outage for
+        a missing directory.
+        """
         result = await self._http.head(url)
         if isinstance(result, Ok):
             return Ok(True)
@@ -57,14 +63,26 @@ class EmpiarApiClient:
         return Err(result.value)
 
     async def list_dir(self, url: str) -> Result[list[ListedFile], HttpFailure]:
-        """Return immediate children parsed from an Apache/nginx listing."""
+        """
+        Return immediate children parsed from an Apache/nginx listing.
+
+        Parent and absolute links are excluded because they are navigation
+        entries rather than children of the requested directory.
+        """
         result = await self._http.get_text(url)
         return result.map(_parse_directory_listing)
 
     async def get_entry_ids(
         self, *, from_id: int | None = None, to_id: int | None = None, page_size: int = 100
     ) -> Result[list[int], HttpFailure]:
-        """Find all EMPIAR dataset IDs and return them in ascending order."""
+        """
+        Fetch every EBI Search page and return matching EMPIAR IDs in ascending order.
+
+        EBI does not guarantee accession order, so all IDs are collected
+        before sorting. A page must contain both an ``entries`` list and an
+        integer ``hitCount``; malformed pages are returned as an HTTP-shaped
+        ``Err`` rather than being mistaken for the end of pagination.
+        """
 
         entry_ids: list[int] = []
         query = _build_search_query(from_id, to_id)
@@ -104,18 +122,18 @@ class EmpiarApiClient:
                 return Ok(sorted(entry_ids))
 
     async def get_emdb_entry(self, cross_reference: str) -> Result[JsonObject, HttpFailure]:
-        """Fetch the raw EMDB entry for a cross-reference."""
+        """Fetch a raw EMDB entry; scientific field extraction happens in the parser."""
         return await self._http.get_json_object(f"{self._emdb_base_url}/{cross_reference}")
 
 
 def _extract_entry(data: JsonObject, entry_id: int) -> JsonObject:
-    """Extract an EMPIAR entry from the API's accession-keyed wrapper."""
+    """Extract the requested accession from the EMPIAR API's keyed wrapper."""
     entry = data.get(f"EMPIAR-{entry_id}")
     return entry if isinstance(entry, dict) else {}
 
 
 def _parse_directory_listing(html: str) -> list[ListedFile]:
-    """Parse immediate relative links from an HTTP directory listing."""
+    """Parse relative child links from an Apache/nginx directory listing."""
     entries: list[ListedFile] = []
     for href in _DIRECTORY_ENTRY_HREF_PATTERN.findall(html):
         if href in ("../", "/") or href.startswith("/"):
@@ -125,7 +143,7 @@ def _parse_directory_listing(html: str) -> list[ListedFile]:
 
 
 def _parse_search_page(page: JsonObject) -> _ParsedSearchPage | None:
-    """Extract numeric accessions, received count, and total hit count from a page."""
+    """Normalize one EBI Search page, or return None when its shape is invalid."""
     entries = page.get("entries", [])
     hit_count = page.get("hitCount")
     if not isinstance(entries, list) or not isinstance(hit_count, int):
@@ -155,6 +173,7 @@ def _build_search_query(
     from_id: int | None,
     to_id: int | None,
 ) -> str:
+    """Build the EBI Search accession-range query for optional inclusive bounds."""
     if from_id is not None and to_id is not None:
         return f"id:[EMPIAR-{from_id} TO EMPIAR-{to_id}]"
 
