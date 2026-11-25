@@ -52,7 +52,7 @@ _GAIN_FLIP_UPSIDE_PATTERN = re.compile(r"flip\s+upside\s+down", re.IGNORECASE)
 _GAIN_FLIP_LEFTRIGHT_PATTERN = re.compile(r"flip\s+left\s*-?\s*right", re.IGNORECASE)
 
 
-def pick_movie_imageset(imagesets: JsonObject) -> JsonObject | None:
+def pick_movie_imageset(imagesets: object) -> JsonObject | None:
     """Select the imageset most likely to contain raw movie frames."""
     if not isinstance(imagesets, list):
         return None
@@ -134,7 +134,9 @@ def find_emdb_cross_reference(entry: JsonObject) -> str | None:
         return None
 
     for cross_reference in cross_references:
-        normalized_reference = str(cross_reference).strip().upper()
+        if not isinstance(cross_reference, str):
+            continue
+        normalized_reference = cross_reference.strip().upper()
         if normalized_reference.startswith("EMD-"):
             return normalized_reference
 

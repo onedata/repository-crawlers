@@ -1,21 +1,24 @@
+"""Crawler plugin for EMPIAR cryo-electron microscopy datasets."""
+
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Annotated, Any
 
-from confline import opt
-from confline.config.base import ConfigBase
-from confline.config.validators import model_validator
 from crawlers.core import (
     CliAlias,
     CliPositional,
+    ConfigBase,
     CrawlConfig,
     CrawlerPlugin,
+    Err,
     HttpClient,
     HttpConfig,
     Ok,
     Result,
     RunContext,
+    model_validator,
+    opt,
 )
 from crawlers.core.dataset import OnedataDataset
 from crawlers.plugins.empiar.api import EmpiarApiClient
@@ -42,7 +45,7 @@ class EmpiarApiConfig(HttpConfig):
 
     files_base_url: str = opt(
         "https://ftp.ebi.ac.uk/empiar/world_availability/",
-        description="EMPIAR API FTP base URL",
+        description="EMPIAR public file-listing base URL",
     )
 
     search_base_url: str = opt(
@@ -98,12 +101,12 @@ class EmpiarSelection(ConfigBase):
         if is_from_selected or is_to_selected:
             selected_modes += 1
             if from_id is not None and to_id is not None and from_id > to_id:
-                raise ValueError("--from must not be greater that --to")
+                raise ValueError("--from must not be greater than --to")
 
         if selected_modes != 1:
             raise ValueError(
-                "Choose exactly one type of giving ids: positional IDs, --ids-file, --all, "
-                "or the --from/--to range"
+                "Choose exactly one entry selection method: positional IDs, --ids-file, "
+                "--all, or the --from/--to range"
             )
 
 
@@ -120,16 +123,17 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
     description = "Crawler for EMPIAR Cryo-EM datasets"
     config_class = EmpiarCrawlConfig
 
-    _api: EmpiarApiClient
-    _files: EmpiarFileDiscovery
+    _api_client: EmpiarApiClient
+    _file_discovery: EmpiarFileDiscovery
 
     async def setup(self, ctx: RunContext[EmpiarCrawlConfig], stack: AsyncExitStack) -> None:
+        """Open the shared HTTP client and initialize EMPIAR services."""
         http = await stack.enter_async_context(HttpClient.from_config(ctx.config))
-        self._api = EmpiarApiClient(
+        self._api_client = EmpiarApiClient(
             http, emdb_base_url=ctx.config.emdb_base_url, search_base_url=ctx.config.search_base_url
         )
-        self._files = EmpiarFileDiscovery(
-            self._api,
+        self._file_discovery = EmpiarFileDiscovery(
+            self._api_client,
             files_base_url=ctx.config.files_base_url,
         )
 
@@ -164,20 +168,24 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         if ids_file is None:
             return
 
-        for line in ids_file.read_text().splitlines():
-            yield int(line)
+        for entry_id in _read_entry_ids(ids_file):
+            yield entry_id
 
     async def _iterate_from_range(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
-        entries = await self._api.get_entry_ids(
+        result = await self._api_client.get_entry_ids(
             from_id=ctx.config.from_id, to_id=ctx.config.to_id, page_size=ctx.config.page_size
         )
-        for entry_id in entries:
+        if isinstance(result, Err):
+            raise RuntimeError(f"Failed to search EMPIAR: {result.value}")
+
+        for entry_id in result.value:
             yield entry_id
 
     async def iterate_datasets(
         self,
         ctx: RunContext[EmpiarCrawlConfig],
     ) -> AsyncIterator[int]:
+        """Yield selected EMPIAR entry IDs in deterministic order."""
         iterator: AsyncIterator[int]
 
         if ctx.config.entries:
@@ -201,12 +209,17 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             yield entry_id
             yielded += 1
 
-    async def process(
+    async def process(  # noqa: PLR0911
         self,
         entry_id: int,
         /,
     ) -> Result[OnedataDataset, Any] | None:
-        entry = await self._api.get_entry(entry_id)
+        """Fetch, enrich, and map one EMPIAR entry to an Onedata dataset."""
+        entry_result = await self._api_client.get_entry(entry_id)
+        if isinstance(entry_result, Err):
+            return entry_result
+
+        entry = entry_result.value
         if not entry:
             console.debug(f"Skipping EMPIAR-{entry_id}: no metadata returned")
             return None
@@ -216,11 +229,15 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: no movie imageset found")
             return None
         directory_hint = imageset.get("directory")
-        if not directory_hint:
+        if not isinstance(directory_hint, str) or not directory_hint.strip():
             console.debug(f"Skipping EMPIAR-{entry_id}: selected imageset has no directory")
             return None
 
-        discovered = await self._files.get_movies(entry_id, directory_hint)
+        discovered_result = await self._file_discovery.get_movies(entry_id, directory_hint)
+        if isinstance(discovered_result, Err):
+            return discovered_result
+
+        discovered = discovered_result.value
         if discovered is None:
             console.debug(f"Skipping EMPIAR-{entry_id}: movie and gain discovery failed")
             return None
@@ -228,10 +245,30 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         emdb_metadata = None
         emdb_cross_reference = find_emdb_cross_reference(entry)
         if emdb_cross_reference is not None:
-            emdb_entry = await self._api.get_emdb_entry(emdb_cross_reference)
-            if emdb_entry is not None:
-                emdb_metadata = parse_emdb_microscopy(emdb_entry)
+            emdb_entry_result = await self._api_client.get_emdb_entry(emdb_cross_reference)
+            if isinstance(emdb_entry_result, Err):
+                console.debug(
+                    f"EMPIAR-{entry_id}: failed to fetch optional {emdb_cross_reference} "
+                    f"metadata: {emdb_entry_result.value}"
+                )
+            else:
+                emdb_metadata = parse_emdb_microscopy(emdb_entry_result.value)
 
-        microscopy = resolve_microscopy_params(imageset, emdb_metadata)
-        dataset = parse_empiar_entry(entry_id, entry, imageset, discovered, microscopy)
+        microscopy_params = resolve_microscopy_params(imageset, emdb_metadata)
+        dataset = parse_empiar_entry(entry_id, entry, imageset, discovered, microscopy_params)
         return Ok(dataset) if dataset is not None else None
+
+
+def _read_entry_ids(path: Path) -> list[int]:
+    """Read numeric EMPIAR IDs, ignoring blank lines and comments."""
+    entry_ids: list[int] = []
+    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        value = raw_line.strip()
+        if not value or value.startswith("#"):
+            continue
+
+        if not value.isdigit():
+            raise ValueError(f"{path}:{line_number}: invalid EMPIAR ID {value!r}")
+        entry_ids.append(int(value))
+
+    return entry_ids

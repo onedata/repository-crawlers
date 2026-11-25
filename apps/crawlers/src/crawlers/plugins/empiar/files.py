@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from urllib.parse import urljoin
 
+from crawlers.core import Err, HttpFailure, Ok, Result
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
 from crawlers.ui import console
@@ -35,55 +36,69 @@ class EmpiarFileDiscovery:
 
     def __init__(
         self,
-        api: EmpiarApiClient,
+        api_client: EmpiarApiClient,
         *,
         files_base_url: str,
     ) -> None:
-        self._api = api
+        self._api_client = api_client
         self._files_base_url = files_base_url.rstrip("/")
 
-    async def get_movies(
+    async def get_movies(  # noqa: PLR0911
         self,
         entry_id: int,
         directory_hint: str,
-    ) -> EmpiarDatasetFiles | None:
+    ) -> Result[EmpiarDatasetFiles | None, HttpFailure]:
         """Discover the movie set, gain file, and movie glob for one entry."""
-        movies_directory = await self.find_movies_directory(entry_id, directory_hint)
+        movies_directory_result = await self.find_movies_directory(entry_id, directory_hint)
+        if isinstance(movies_directory_result, Err):
+            return Err(movies_directory_result.value)
+
+        movies_directory = movies_directory_result.value
         if not movies_directory:
             console.debug(
                 f"EMPIAR-{entry_id}: movie directory not found for hint {directory_hint!r}"
             )
-            return None
+            return Ok(None)
 
-        gain_file = await self.find_gain_file(entry_id, movies_directory)
+        gain_file_result = await self.find_gain_file(entry_id, movies_directory)
+        if isinstance(gain_file_result, Err):
+            return Err(gain_file_result.value)
+
+        gain_file = gain_file_result.value
         if not gain_file:
             console.debug(f"EMPIAR-{entry_id}: gain file not found near {movies_directory}")
-            return None
+            return Ok(None)
 
-        entries = await self._api.list_dir(movies_directory)
+        entries_result = await self._api_client.list_dir(movies_directory)
+        if isinstance(entries_result, Err):
+            return Err(entries_result.value)
+
+        entries = entries_result.value
         file_names = [entry.name for entry in entries if not entry.is_dir]
         file_pattern = _guess_filepattern(file_names)
         if not file_pattern:
             console.debug(
                 f"EMPIAR-{entry_id}: no supported movie files found in {movies_directory}"
             )
-            return None
+            return Ok(None)
 
         movies = _file_urls_by_pattern(movies_directory, entries, file_pattern)
-        return EmpiarDatasetFiles(
-            movies=movies,
-            gain=gain_file,
-            pattern=file_pattern,
+        return Ok(
+            EmpiarDatasetFiles(
+                movies=movies,
+                gain=gain_file,
+                pattern=file_pattern,
+            )
         )
 
     async def find_movies_directory(
         self,
         entry_id: int,
         directory_hint: str,
-    ) -> str | None:
+    ) -> Result[str | None, HttpFailure]:
         """Locate the file-tree directory containing an entry's movies."""
         if not directory_hint:
-            return None
+            return Ok(None)
 
         root = f"{self._files_base_url}/{entry_id}"
         directory_hint = directory_hint.strip("/")
@@ -93,12 +108,19 @@ class EmpiarFileDiscovery:
         )
 
         for candidate in candidates:
-            if await self._api.dir_exists(candidate):
+            exists_result = await self._api_client.dir_exists(candidate)
+            if isinstance(exists_result, Err):
+                return Err(exists_result.value)
+            if exists_result.value:
                 return await self._refine_to_files_dir(candidate)
 
         leaf = directory_hint.rsplit("/", maxsplit=1)[-1]
-        found = await self._bfs_find_movies_dir(root, leaf)
-        return await self._refine_to_files_dir(found) if found else None
+        found_result = await self._bfs_find_movies_dir(root, leaf)
+        if isinstance(found_result, Err):
+            return Err(found_result.value)
+        return (
+            await self._refine_to_files_dir(found_result.value) if found_result.value else Ok(None)
+        )
 
     async def _bfs_find_movies_dir(
         self,
@@ -107,7 +129,7 @@ class EmpiarFileDiscovery:
         *,
         max_nodes: int = 200,
         max_depth: int = 5,
-    ) -> str | None:
+    ) -> Result[str | None, HttpFailure]:
         """Search the entry file tree for a directory named `leaf_name`."""
         queue = deque([_UrlNode(root_url.rstrip("/") + "/", 0)])
         visited: set[str] = set()
@@ -120,41 +142,49 @@ class EmpiarFileDiscovery:
             visited.add(node.url)
             nodes += 1
 
-            for entry in await self._api.list_dir(node.url):
+            entries_result = await self._api_client.list_dir(node.url)
+            if isinstance(entries_result, Err):
+                return Err(entries_result.value)
+
+            for entry in entries_result.value:
                 if not entry.is_dir:
                     continue
                 child_url = urljoin(node.url, entry.name)
                 if entry.name.rstrip("/").lower() == leaf_name.lower():
-                    return child_url
+                    return Ok(child_url)
                 queue.append(_UrlNode(child_url, node.depth + 1))
 
-        return None
+        return Ok(None)
 
-    async def _refine_to_files_dir(self, url: str, max_depth: int = 3) -> str:
+    async def _refine_to_files_dir(self, url: str, max_depth: int = 3) -> Result[str, HttpFailure]:
         """Descend through sole child directories until files are found."""
         for _ in range(max_depth):
-            entries = await self._api.list_dir(url)
+            entries_result = await self._api_client.list_dir(url)
+            if isinstance(entries_result, Err):
+                return Err(entries_result.value)
+
+            entries = entries_result.value
             files = [entry for entry in entries if not entry.is_dir]
             directories = [entry for entry in entries if entry.is_dir]
 
             if files or len(directories) != 1:
-                return url
+                return Ok(url)
 
             url = urljoin(url.rstrip("/") + "/", directories[0].name)
 
-        return url
+        return Ok(url)
 
-    async def find_gain_file(
+    async def find_gain_file(  # noqa: PLR0911, PLR0912
         self,
         entry_id: int,
         movies_dir_url: str,
         *,
         max_levels_up: int = 2,
         max_subdir_depth: int = 2,
-    ) -> str | None:
+    ) -> Result[str | None, HttpFailure]:
         """Find a gain file near the selected movie directory."""
         if not movies_dir_url:
-            return None
+            return Ok(None)
 
         root = f"{self._files_base_url}/{entry_id}/"
         url = movies_dir_url.rstrip("/") + "/"
@@ -165,16 +195,20 @@ class EmpiarFileDiscovery:
                 break
             visited.add(url)
 
-            entries = await self._api.list_dir(url)
+            entries_result = await self._api_client.list_dir(url)
+            if isinstance(entries_result, Err):
+                return Err(entries_result.value)
+
+            entries = entries_result.value
             file_names = [entry.name for entry in entries if not entry.is_dir]
 
             for entry in entries:
                 if not entry.is_dir and _is_gain_file(entry.name):
-                    return urljoin(url, entry.name)
+                    return Ok(urljoin(url, entry.name))
 
             by_extension = _find_gain_by_extension(file_names)
             if by_extension:
-                return urljoin(url, by_extension)
+                return Ok(urljoin(url, by_extension))
 
             for entry in entries:
                 if entry.is_dir and _is_gain_file(entry.name):
@@ -182,8 +216,10 @@ class EmpiarFileDiscovery:
                         urljoin(url, entry.name),
                         max_subdir_depth,
                     )
-                    if found:
-                        return found
+                    if isinstance(found, Err):
+                        return Err(found.value)
+                    if found.value:
+                        return Ok(found.value)
 
             if url == root:
                 break
@@ -192,42 +228,48 @@ class EmpiarFileDiscovery:
                 break
             url = parent
 
-        return None
+        return Ok(None)
 
-    async def _search_gain_in_subdir(
+    async def _search_gain_in_subdir(  # noqa: PLR0911
         self,
         directory_url: str,
         max_depth: int,
-    ) -> str | None:
+    ) -> Result[str | None, HttpFailure]:
         """Search recursively inside a directory identified as gain-related."""
         if max_depth <= 0:
-            return None
+            return Ok(None)
 
         directory_url = directory_url.rstrip("/") + "/"
-        entries = await self._api.list_dir(directory_url)
+        entries_result = await self._api_client.list_dir(directory_url)
+        if isinstance(entries_result, Err):
+            return Err(entries_result.value)
+
+        entries = entries_result.value
         files = [entry for entry in entries if not entry.is_dir]
         directories = [entry for entry in entries if entry.is_dir]
 
         for entry in files:
             if _is_gain_file(entry.name):
-                return urljoin(directory_url, entry.name)
+                return Ok(urljoin(directory_url, entry.name))
 
         by_extension = _find_gain_by_extension([entry.name for entry in files])
         if by_extension:
-            return urljoin(directory_url, by_extension)
+            return Ok(urljoin(directory_url, by_extension))
 
         if len(files) == 1 and not directories:
-            return urljoin(directory_url, files[0].name)
+            return Ok(urljoin(directory_url, files[0].name))
 
         for entry in directories:
             found = await self._search_gain_in_subdir(
                 urljoin(directory_url, entry.name),
                 max_depth - 1,
             )
-            if found:
-                return found
+            if isinstance(found, Err):
+                return Err(found.value)
+            if found.value:
+                return Ok(found.value)
 
-        return None
+        return Ok(None)
 
 
 def _file_urls_by_pattern(
