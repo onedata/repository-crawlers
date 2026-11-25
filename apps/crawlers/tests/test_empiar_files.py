@@ -54,3 +54,43 @@ async def test_get_movies_preserves_discovery_failure() -> None:
     result = await discovery.get_movies(10305, "movies")
 
     assert result == Err(failure)
+
+
+async def test_find_gain_file_selects_direct_candidate() -> None:
+    api_client = AsyncMock(spec=EmpiarApiClient)
+    api_client.list_dir.return_value = Ok(
+        [
+            ListedFile("movie_001.tif", False),
+            ListedFile("gain.dm4", False),
+        ]
+    )
+    discovery = EmpiarFileDiscovery(
+        api_client,
+        files_base_url="https://example.org/files/",
+    )
+
+    result = await discovery.find_gain_file(
+        10305,
+        "https://example.org/files/10305/movies/",
+    )
+
+    assert result == Ok("https://example.org/files/10305/movies/gain.dm4")
+
+
+async def test_find_gain_file_searches_gain_directory() -> None:
+    api_client = AsyncMock(spec=EmpiarApiClient)
+    api_client.list_dir.side_effect = [
+        Ok([ListedFile("gain/", True)]),
+        Ok([ListedFile("reference.dm4", False)]),
+    ]
+    discovery = EmpiarFileDiscovery(
+        api_client,
+        files_base_url="https://example.org/files/",
+    )
+
+    result = await discovery.find_gain_file(
+        10305,
+        "https://example.org/files/10305/movies/",
+    )
+
+    assert result == Ok("https://example.org/files/10305/movies/gain/reference.dm4")

@@ -178,7 +178,7 @@ class EmpiarFileDiscovery:
 
         return Ok(url)
 
-    async def find_gain_file(  # noqa: PLR0911, PLR0912
+    async def find_gain_file(
         self,
         entry_id: int,
         movies_dir_url: str,
@@ -204,26 +204,22 @@ class EmpiarFileDiscovery:
                 return Err(entries_result.value)
 
             entries = entries_result.value
-            file_names = [entry.name for entry in entries if not entry.is_dir]
+            candidate = _find_gain_candidate(url, entries)
+            if candidate:
+                return Ok(candidate)
 
-            for entry in entries:
-                if not entry.is_dir and _is_gain_file(entry.name):
-                    return Ok(urljoin(url, entry.name))
-
-            by_extension = _find_gain_by_extension(file_names)
-            if by_extension:
-                return Ok(urljoin(url, by_extension))
-
-            for entry in entries:
-                if entry.is_dir and _is_gain_file(entry.name):
-                    found = await self._search_gain_in_subdir(
-                        urljoin(url, entry.name),
-                        max_subdir_depth,
-                    )
-                    if isinstance(found, Err):
-                        return Err(found.value)
-                    if found.value:
-                        return Ok(found.value)
+            gain_directories = [
+                entry for entry in entries if entry.is_dir and _is_gain_file(entry.name)
+            ]
+            nested_result = await self._search_gain_directories(
+                url,
+                gain_directories,
+                max_subdir_depth,
+            )
+            if isinstance(nested_result, Err):
+                return Err(nested_result.value)
+            if nested_result.value:
+                return Ok(nested_result.value)
 
             if url == root:
                 break
@@ -234,7 +230,7 @@ class EmpiarFileDiscovery:
 
         return Ok(None)
 
-    async def _search_gain_in_subdir(  # noqa: PLR0911
+    async def _search_gain_in_subdir(
         self,
         directory_url: str,
         max_depth: int,
@@ -249,29 +245,34 @@ class EmpiarFileDiscovery:
             return Err(entries_result.value)
 
         entries = entries_result.value
-        files = [entry for entry in entries if not entry.is_dir]
         directories = [entry for entry in entries if entry.is_dir]
 
-        for entry in files:
-            if _is_gain_file(entry.name):
-                return Ok(urljoin(directory_url, entry.name))
+        candidate = _find_gain_candidate(directory_url, entries, allow_single_file=True)
+        if candidate:
+            return Ok(candidate)
 
-        by_extension = _find_gain_by_extension([entry.name for entry in files])
-        if by_extension:
-            return Ok(urljoin(directory_url, by_extension))
+        return await self._search_gain_directories(
+            directory_url,
+            directories,
+            max_depth - 1,
+        )
 
-        if len(files) == 1 and not directories:
-            return Ok(urljoin(directory_url, files[0].name))
-
-        for entry in directories:
-            found = await self._search_gain_in_subdir(
-                urljoin(directory_url, entry.name),
-                max_depth - 1,
+    async def _search_gain_directories(
+        self,
+        parent_url: str,
+        directories: list[ListedFile],
+        max_depth: int,
+    ) -> Result[str | None, HttpFailure]:
+        """Search the supplied child directories for the first gain file."""
+        for directory in directories:
+            result = await self._search_gain_in_subdir(
+                urljoin(parent_url, directory.name),
+                max_depth,
             )
-            if isinstance(found, Err):
-                return Err(found.value)
-            if found.value:
-                return Ok(found.value)
+            if isinstance(result, Err):
+                return Err(result.value)
+            if result.value:
+                return Ok(result.value)
 
         return Ok(None)
 
@@ -288,6 +289,30 @@ def _file_urls_by_pattern(
         for entry in entries
         if not entry.is_dir and fnmatchcase(entry.name.lower(), pattern.lower())
     ]
+
+
+def _find_gain_candidate(
+    directory_url: str,
+    entries: list[ListedFile],
+    *,
+    allow_single_file: bool = False,
+) -> str | None:
+    """Select a gain file from one directory without traversing children."""
+    files = [entry for entry in entries if not entry.is_dir]
+    directories = [entry for entry in entries if entry.is_dir]
+
+    keyword_match = next((entry for entry in files if _is_gain_file(entry.name)), None)
+    if keyword_match:
+        return urljoin(directory_url, keyword_match.name)
+
+    extension_match = _find_gain_by_extension([entry.name for entry in files])
+    if extension_match:
+        return urljoin(directory_url, extension_match)
+
+    if allow_single_file and len(files) == 1 and not directories:
+        return urljoin(directory_url, files[0].name)
+
+    return None
 
 
 def _parent_url(url: str) -> str:

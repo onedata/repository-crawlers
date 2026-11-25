@@ -6,6 +6,7 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -18,6 +19,7 @@ from crawlers.core import (
     Err,
     HttpClient,
     HttpConfig,
+    JsonObject,
     Ok,
     Result,
     RunContext,
@@ -27,6 +29,7 @@ from crawlers.core import (
 from crawlers.core.dataset import OnedataDataset
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
+from crawlers.plugins.empiar.models import EmdbMicroscopyMetadata
 from crawlers.plugins.empiar.parser import (
     find_emdb_cross_reference,
     parse_emdb_microscopy,
@@ -35,6 +38,14 @@ from crawlers.plugins.empiar.parser import (
     resolve_microscopy_params,
 )
 from crawlers.ui import console
+
+
+@dataclass(frozen=True)
+class _SelectedMovieImageset:
+    """Movie imageset metadata and its validated directory hint."""
+
+    metadata: JsonObject
+    directory_hint: str
 
 
 class EmpiarApiConfig(HttpConfig):
@@ -213,7 +224,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             yield entry_id
             yielded += 1
 
-    async def process(  # noqa: PLR0911
+    async def process(
         self,
         entry_id: int,
         /,
@@ -228,16 +239,14 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: no metadata returned")
             return None
 
-        imageset = pick_movie_imageset(entry.get("imagesets", []))
-        if not imageset:
-            console.debug(f"Skipping EMPIAR-{entry_id}: no movie imageset found")
-            return None
-        directory_hint = imageset.get("directory")
-        if not isinstance(directory_hint, str) or not directory_hint.strip():
-            console.debug(f"Skipping EMPIAR-{entry_id}: selected imageset has no directory")
+        selected_imageset = _select_movie_imageset(entry_id, entry)
+        if selected_imageset is None:
             return None
 
-        discovered_result = await self._file_discovery.get_movies(entry_id, directory_hint)
+        discovered_result = await self._file_discovery.get_movies(
+            entry_id,
+            selected_imageset.directory_hint,
+        )
         if isinstance(discovered_result, Err):
             return discovered_result
 
@@ -246,21 +255,61 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: movie and gain discovery failed")
             return None
 
-        emdb_metadata = None
-        emdb_cross_reference = find_emdb_cross_reference(entry)
-        if emdb_cross_reference is not None:
-            emdb_entry_result = await self._api_client.get_emdb_entry(emdb_cross_reference)
-            if isinstance(emdb_entry_result, Err):
-                console.debug(
-                    f"EMPIAR-{entry_id}: failed to fetch optional {emdb_cross_reference} "
-                    f"metadata: {emdb_entry_result.value}"
-                )
-            else:
-                emdb_metadata = parse_emdb_microscopy(emdb_entry_result.value)
+        emdb_metadata = await self._fetch_optional_emdb_metadata(entry_id, entry)
 
-        microscopy_params = resolve_microscopy_params(imageset, emdb_metadata)
-        dataset = parse_empiar_entry(entry_id, entry, imageset, discovered, microscopy_params)
+        microscopy_params = resolve_microscopy_params(
+            selected_imageset.metadata,
+            emdb_metadata,
+        )
+        dataset = parse_empiar_entry(
+            entry_id,
+            entry,
+            selected_imageset.metadata,
+            discovered,
+            microscopy_params,
+        )
         return Ok(dataset) if dataset is not None else None
+
+    async def _fetch_optional_emdb_metadata(
+        self,
+        entry_id: int,
+        entry: JsonObject,
+    ) -> EmdbMicroscopyMetadata | None:
+        """Fetch and parse optional EMDB microscopy metadata."""
+        cross_reference = find_emdb_cross_reference(entry)
+        if cross_reference is None:
+            return None
+
+        result = await self._api_client.get_emdb_entry(cross_reference)
+        if isinstance(result, Err):
+            console.debug(
+                f"EMPIAR-{entry_id}: failed to fetch optional {cross_reference} "
+                f"metadata: {result.value}"
+            )
+            return None
+
+        return parse_emdb_microscopy(result.value)
+
+
+def _select_movie_imageset(
+    entry_id: int,
+    entry: JsonObject,
+) -> _SelectedMovieImageset | None:
+    """Select a movie imageset and validate its directory hint."""
+    imageset = pick_movie_imageset(entry.get("imagesets", []))
+    if not imageset:
+        console.debug(f"Skipping EMPIAR-{entry_id}: no movie imageset found")
+        return None
+
+    directory_hint = imageset.get("directory")
+    if not isinstance(directory_hint, str) or not directory_hint.strip():
+        console.debug(f"Skipping EMPIAR-{entry_id}: selected imageset has no directory")
+        return None
+
+    return _SelectedMovieImageset(
+        metadata=imageset,
+        directory_hint=directory_hint,
+    )
 
 
 def _read_entry_ids(path: Path) -> list[int]:
