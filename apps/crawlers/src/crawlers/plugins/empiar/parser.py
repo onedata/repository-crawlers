@@ -1,5 +1,9 @@
 """Pure EMPIAR entry-to-dataset mapping with DataCite metadata."""
 
+__author__ = "Mateusz Zajac"
+__copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
+__license__ = "This software is released under the MIT license cited in LICENSE.txt"
+
 import json
 import re
 from pathlib import PurePosixPath

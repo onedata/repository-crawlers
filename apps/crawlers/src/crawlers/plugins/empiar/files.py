@@ -1,5 +1,9 @@
 """Discover movie and gain files in EMPIAR's public file tree."""
 
+__author__ = "Mateusz Zajac"
+__copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
+__license__ = "This software is released under the MIT license cited in LICENSE.txt"
+
 from collections import Counter, deque
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
