@@ -9,15 +9,6 @@ from typing import TypedDict
 
 
 @dataclass(frozen=True)
-class ParsedSearchPage:
-    """Normalized values extracted from one EBI Search response page."""
-
-    entry_ids: list[int]
-    received_count: int
-    hit_count: int
-
-
-@dataclass(frozen=True)
 class EmpiarDatasetFiles:
     """Movie and gain files selected for one EMPIAR entry."""
 
@@ -32,14 +23,6 @@ class ListedFile:
 
     name: str
     is_dir: bool
-
-
-@dataclass(frozen=True)
-class GainParams:
-    """Metadata related to the gain file."""
-
-    rotation: int
-    flip: int
 
 
 @dataclass(frozen=True)

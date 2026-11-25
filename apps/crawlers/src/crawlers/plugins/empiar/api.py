@@ -5,6 +5,7 @@ __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
 __license__ = "This software is released under the MIT license cited in LICENSE.txt"
 
 import re
+from dataclasses import dataclass
 from http import HTTPStatus
 
 from crawlers.core import (
@@ -16,9 +17,18 @@ from crawlers.core import (
     ResponseFailure,
     Result,
 )
-from crawlers.plugins.empiar.models import ListedFile, ParsedSearchPage
+from crawlers.plugins.empiar.models import ListedFile
 
 _DIRECTORY_ENTRY_HREF_PATTERN = re.compile(r'href="([^"?][^"]*)"')
+
+
+@dataclass(frozen=True)
+class _ParsedSearchPage:
+    """Normalized values extracted from one EBI Search response page."""
+
+    entry_ids: list[int]
+    received_count: int
+    hit_count: int
 
 
 class EmpiarApiClient:
@@ -114,7 +124,7 @@ def _parse_directory_listing(html: str) -> list[ListedFile]:
     return entries
 
 
-def _parse_search_page(page: JsonObject) -> ParsedSearchPage | None:
+def _parse_search_page(page: JsonObject) -> _ParsedSearchPage | None:
     """Extract numeric accessions, received count, and total hit count from a page."""
     entries = page.get("entries", [])
     hit_count = page.get("hitCount")
@@ -134,7 +144,7 @@ def _parse_search_page(page: JsonObject) -> ParsedSearchPage | None:
         if numeric_id.isdigit():
             entry_ids.append(int(numeric_id))
 
-    return ParsedSearchPage(
+    return _ParsedSearchPage(
         entry_ids=entry_ids,
         received_count=len(entries),
         hit_count=hit_count,

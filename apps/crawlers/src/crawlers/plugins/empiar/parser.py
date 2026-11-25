@@ -6,6 +6,7 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 
 import json
 import re
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlparse
 
@@ -27,7 +28,6 @@ from crawlers.metadata.datacite import (
 from crawlers.plugins.empiar.models import (
     EmdbMicroscopyMetadata,
     EmpiarDatasetFiles,
-    GainParams,
     MicroscopyParams,
     ScipionParams,
 )
@@ -54,6 +54,14 @@ _GAIN_ROTATION_PATTERN = re.compile(
 _GAIN_DEGREES_PATTERN = re.compile(r"(?P<deg>\d{1,3})\s*(?:°|degrees?)\s*rotation", re.IGNORECASE)
 _GAIN_FLIP_UPSIDE_PATTERN = re.compile(r"flip\s+upside\s+down", re.IGNORECASE)
 _GAIN_FLIP_LEFTRIGHT_PATTERN = re.compile(r"flip\s+left\s*-?\s*right", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class _GainParams:
+    """MotionCor2/3 orientation codes for a gain file."""
+
+    rotation: int
+    flip: int
 
 
 def pick_movie_imageset(imagesets: object) -> JsonObject | None:
@@ -243,7 +251,7 @@ def _parse_sampling_rate(imageset: JsonObject) -> float:
     return 1.0
 
 
-def _parse_gain_orientation(imageset: JsonObject) -> GainParams | None:
+def _parse_gain_orientation(imageset: JsonObject) -> _GainParams | None:
     """
     Many EMPIAR depositors indicate in 'details' how to rotate or flip the
     gain to match the movies' orientation (e.g. EMPIAR-10305: "TIFF files
@@ -254,7 +262,7 @@ def _parse_gain_orientation(imageset: JsonObject) -> GainParams | None:
     the Scipion log (only in run.stderr), and the protocol ends in 'failed'
     despite displaying "DONE N/N".
 
-    Return GainParams(rotation, flip) as MotionCor2/3 codes (0-3 and 0-2), or
+    Return rotation and flip as MotionCor2/3 codes (0-3 and 0-2), or
     None if no clue was found in the text.
     """
     details = _as_text(imageset.get("details"))
@@ -268,7 +276,7 @@ def _parse_gain_orientation(imageset: JsonObject) -> GainParams | None:
         flip_code = 0
         if orientation_match.group("flip") is not None:
             flip_code = int(orientation_match.group("flip"))
-        return GainParams(rotation_code, flip_code)
+        return _GainParams(rotation_code, flip_code)
 
     rotation: int | None = None
     degrees_match = _GAIN_DEGREES_PATTERN.search(details)
@@ -284,7 +292,7 @@ def _parse_gain_orientation(imageset: JsonObject) -> GainParams | None:
     if rotation is None and flip is None:
         return None
 
-    return GainParams(rotation or 0, flip or 0)
+    return _GainParams(rotation or 0, flip or 0)
 
 
 def _build_datacite_record(
