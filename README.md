@@ -11,7 +11,7 @@ This project provides:
 
 ```mermaid
 graph LR
-    A["Data Source<br/>(eCUDO, EODC, Bgee, VIP, ...)"] --> B["Crawler"]
+    A["Data Source<br/>(eCUDO, EODC, Bgee, VIP, EMPIAR, ...)"] --> B["Crawler"]
     B --> C["processed.jsonl<br/>(with metadata)"]
     C --> D["Registrar"]
     D --> E["Onedata"]
@@ -42,6 +42,7 @@ JSONL files ready for registration.
 | `bgee` | [Bgee](https://bgee.org) | Gene expression database (schema.org JSON-LD) |
 | `vip` | [VIP Girder](https://vip.creatis.insa-lyon.fr) | Virtual Imaging Platform datasets |
 | `topanat` | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) | Curated GWAS Catalog traits and publications (TopAnat workflow) |
+| `empiar` | [EMPIAR](https://www.ebi.ac.uk/empiar/) | Cryo-EM movie datasets prepared for the Scipion 2D Xmipp workflow |
 
 ### Usage
 
@@ -89,6 +90,37 @@ uv run crawlers bgee crawl --base-url https://bgee.org/search/species -n 200
 uv run crawlers vip list-collections
 uv run crawlers vip crawl COLLECTION_NAME
 ```
+
+**EMPIAR** — crawls cryo-EM movie datasets from the Electron Microscopy
+Public Image Archive:
+
+```bash
+# Crawl one or more explicit accessions
+uv run crawlers empiar crawl 10305
+uv run crawlers empiar crawl 10305 10306
+
+# Alternatively, select accessions from a file, a range, or the whole archive
+uv run crawlers empiar crawl --ids-file empiar-ids.txt
+uv run crawlers empiar crawl --from 10300 --to 10400
+uv run crawlers empiar crawl --from 10300
+uv run crawlers empiar crawl --to 10400
+uv run crawlers empiar crawl --all -n 10
+```
+
+The ID file must contain one numeric EMPIAR accession per line, without the
+`EMPIAR-` prefix. Blank lines and lines beginning with `#` are ignored:
+
+```text
+# Entries selected for crawling
+10305
+10306
+```
+
+Choose exactly one selection method per run. For each entry, the crawler
+selects a movie imageset and registers only the discovered movie files and
+their gain reference, rather than every file in the EMPIAR deposit. It emits a
+record only when it can determine the movie pattern, locate the gain file, and
+parse the gain rotation/flip required by the Scipion MotionCor workflow.
 
 ### Configuration
 
