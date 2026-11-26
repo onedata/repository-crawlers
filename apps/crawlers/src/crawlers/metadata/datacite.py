@@ -55,6 +55,7 @@ class DateType(Enum):
     COLLECTED = "Collected"
     UPDATED = "Updated"
     ISSUED = "Issued"
+    AVAILABLE = "Available"
     CREATED = "Created"
     SUBMITTED = "Submitted"
 
@@ -71,6 +72,8 @@ class RelationType(Enum):
 
     IS_SUPPLEMENT_TO = "IsSupplementTo"
     IS_REFERENCED_BY = "IsReferencedBy"
+    IS_DOCUMENTED_BY = "IsDocumentedBy"
+    IS_SOURCE_OF = "IsSourceOf"
 
 
 class NameType(Enum):

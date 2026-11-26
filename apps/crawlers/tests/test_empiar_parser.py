@@ -1,6 +1,6 @@
 """Tests for the EMPIAR dataset parser."""
 
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, MicroscopyParams
+from crawlers.plugins.empiar.models import EmpiarDatasetFiles
 from crawlers.plugins.empiar.parser import parse_empiar_entry
 
 
@@ -33,7 +33,7 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
         entry,
         imageset,
         discovered,
-        MicroscopyParams(spherical_aberration=2.7, dose_per_frame=1.0),
+        {},
     )
 
     assert parsed is not None
@@ -56,7 +56,7 @@ def test_parse_empiar_entry_skips_record_without_gain_orientation() -> None:
             gain="https://example.org/gain.dm4",
             pattern="*.mrc",
         ),
-        MicroscopyParams(spherical_aberration=2.7, dose_per_frame=1.0),
+        {},
     )
 
     assert parsed is None

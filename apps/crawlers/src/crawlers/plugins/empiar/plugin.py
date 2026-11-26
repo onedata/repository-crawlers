@@ -29,13 +29,10 @@ from crawlers.core import (
 from crawlers.core.dataset import OnedataDataset
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
-from crawlers.plugins.empiar.models import EmdbMicroscopyMetadata
 from crawlers.plugins.empiar.parser import (
-    find_emdb_cross_reference,
-    parse_emdb_microscopy,
+    find_emdb_cross_references,
     parse_empiar_entry,
     pick_movie_imageset,
-    resolve_microscopy_params,
 )
 from crawlers.ui import console
 
@@ -248,8 +245,9 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             return entry_result
 
         entry = entry_result.value
-        if not entry:
-            console.debug(f"Skipping EMPIAR-{entry_id}: no metadata returned")
+        if not entry or entry.get("obsolete_date"):
+            reason = "no metadata returned" if not entry else "entry is obsolete"
+            console.debug(f"Skipping EMPIAR-{entry_id}: {reason}")
             return None
 
         selected_imageset = _select_movie_imageset(entry_id, entry)
@@ -268,45 +266,36 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: movie and gain discovery failed")
             return None
 
-        emdb_metadata = await self._fetch_optional_emdb_metadata(entry_id, entry)
-
-        microscopy_params = resolve_microscopy_params(
-            selected_imageset.metadata,
-            emdb_metadata,
-        )
+        emdb_entries = await self._fetch_optional_emdb_entries(entry_id, entry)
         dataset = parse_empiar_entry(
             entry_id,
             entry,
             selected_imageset.metadata,
             discovered,
-            microscopy_params,
+            emdb_entries,
         )
         return Ok(dataset) if dataset is not None else None
 
-    async def _fetch_optional_emdb_metadata(
+    async def _fetch_optional_emdb_entries(
         self,
         entry_id: int,
         entry: JsonObject,
-    ) -> EmdbMicroscopyMetadata | None:
-        """
-        Fetch and parse optional EMDB microscopy metadata.
+    ) -> dict[str, JsonObject]:
+        entries: dict[str, JsonObject] = {}
 
-        EMDB transport failures are logged at debug level and intentionally
-        return None so downstream resolution uses the legacy defaults.
-        """
-        cross_reference = find_emdb_cross_reference(entry)
-        if cross_reference is None:
-            return None
+        for cross_reference in find_emdb_cross_references(entry):
+            result = await self._api_client.get_emdb_entry(cross_reference)
 
-        result = await self._api_client.get_emdb_entry(cross_reference)
-        if isinstance(result, Err):
-            console.debug(
-                f"EMPIAR-{entry_id}: failed to fetch optional {cross_reference} "
-                f"metadata: {result.value}"
-            )
-            return None
+            if isinstance(result, Err):
+                console.debug(
+                    f"EMPIAR-{entry_id}: failed to fetch optional "
+                    f"{cross_reference} metadata: {result.value}"
+                )
+                continue
 
-        return parse_emdb_microscopy(result.value)
+            entries[cross_reference] = result.value
+
+        return entries
 
 
 def _select_movie_imageset(

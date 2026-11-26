@@ -31,7 +31,6 @@ from crawlers.plugins.empiar.models import (
     MicroscopyParams,
     ScipionParams,
 )
-from crawlers.plugins.utils.datetime import year_from_iso
 from crawlers.ui import console
 
 _MOVIE_CATEGORY_PRIORITY = (
@@ -44,6 +43,8 @@ _RESOURCE_TYPE_VALUE = "Cryo-electron microscopy image dataset"
 _DEFAULT_SUBJECT = "Cryogenic electron microscopy"
 _DEFAULT_SPHERICAL_ABERRATION = 2.7
 _DEFAULT_DOSE_PER_FRAME = 1.0
+_YEAR_LENGTH = 4
+_UNKNOWN_PUBLICATION_YEAR = 9999
 
 _DEGREES_TO_ROTATION_CODE = {0: 0, 90: 1, 180: 2, 270: 3}
 
@@ -101,32 +102,32 @@ def parse_emdb_microscopy(data: JsonObject) -> EmdbMicroscopyMetadata | None:
     total_dose = None
     frame_count = None
 
-    structure_determinations = _nested_object_list(
+    structure_determinations = _get_nested_object_list(
         data,
         "structure_determination_list",
         "structure_determination",
     )
     for structure_determination in structure_determinations:
-        microscopies = _nested_object_list(
+        microscopies = _get_nested_object_list(
             structure_determination,
             "microscopy_list",
             "microscopy",
         )
         for microscopy in microscopies:
             if spherical_aberration is None:
-                spherical_aberration = _optional_float(
-                    _nested_value(microscopy, "nominal_cs", "valueOf_")
+                spherical_aberration = _get_optional_float(
+                    _get_nested_value(microscopy, "nominal_cs", "valueOf_")
                 )
 
-            image_recordings = _nested_object_list(
+            image_recordings = _get_nested_object_list(
                 microscopy,
                 "image_recording_list",
                 "image_recording",
             )
             for image_recording in image_recordings:
                 if total_dose is None:
-                    total_dose = _optional_float(
-                        _nested_value(
+                    total_dose = _get_optional_float(
+                        _get_nested_value(
                             image_recording,
                             "average_electron_dose_per_image",
                             "valueOf_",
@@ -134,8 +135,8 @@ def parse_emdb_microscopy(data: JsonObject) -> EmdbMicroscopyMetadata | None:
                     )
 
                 if frame_count is None:
-                    frame_count = _optional_frame_count(
-                        _nested_value(
+                    frame_count = _get_optional_frame_count(
+                        _get_nested_value(
                             image_recording,
                             "digitization_details",
                             "frames_per_image",
@@ -152,20 +153,29 @@ def parse_emdb_microscopy(data: JsonObject) -> EmdbMicroscopyMetadata | None:
     )
 
 
-def find_emdb_cross_reference(entry: JsonObject) -> str | None:
-    """Return the first normalized ``EMD-`` cross-reference in an EMPIAR entry."""
+def find_emdb_cross_references(entry: JsonObject) -> list[str]:
+    """Return ordered, duplicate-free EMD cross-references."""
     cross_references = entry.get("cross_references", [])
     if not isinstance(cross_references, list):
-        return None
+        return []
+
+    results: list[str] = []
 
     for cross_reference in cross_references:
         if not isinstance(cross_reference, str):
             continue
-        normalized_reference = cross_reference.strip().upper()
-        if normalized_reference.startswith("EMD-"):
-            return normalized_reference
 
-    return None
+        normalized = cross_reference.strip().upper()
+        if normalized.startswith("EMD-") and normalized not in results:
+            results.append(normalized)
+
+    return results
+
+
+def find_emdb_cross_reference(entry: JsonObject) -> str | None:
+    """Return the first EMD reference, matching the original harvester."""
+    references = find_emdb_cross_references(entry)
+    return references[0] if references else None
 
 
 def resolve_microscopy_params(
@@ -190,7 +200,7 @@ def resolve_microscopy_params(
         spherical_aberration = emdb_metadata.spherical_aberration
 
     frame_count = (
-        _optional_frame_count(imageset.get("frames_per_image")) or emdb_metadata.frame_count
+        _get_optional_frame_count(imageset.get("frames_per_image")) or emdb_metadata.frame_count
     )
     if emdb_metadata.total_dose is not None and frame_count:
         dose_per_frame = round(emdb_metadata.total_dose / frame_count, 4)
@@ -237,12 +247,33 @@ def parse_scipion_params(
     )
 
 
+def parse_emdb_subjects(data: JsonObject) -> list[str]:
+    """Extract descriptive keywords and methods from one EMDB entry."""
+    subjects: list[str] = []
+
+    admin = data.get("admin")
+    if isinstance(admin, dict):
+        keywords = _as_text(admin.get("keywords"))
+        subjects.extend(keyword.strip() for keyword in keywords.split(",") if keyword.strip())
+
+    for determination in _get_nested_object_list(
+        data,
+        "structure_determination_list",
+        "structure_determination",
+    ):
+        method = _as_text(determination.get("method"))
+        if method:
+            subjects.append(method)
+
+    return list(dict.fromkeys(subjects))
+
+
 def parse_empiar_entry(
     entry_id: int,
     entry: JsonObject,
     imageset: JsonObject,
     discovered: EmpiarDatasetFiles,
-    microscopy: MicroscopyParams,
+    emdb_entries: dict[str, JsonObject],
 ) -> OnedataDataset | None:
     """
     Map a resolved EMPIAR entry and its discovered files into an Onedata dataset.
@@ -251,6 +282,22 @@ def parse_empiar_entry(
     and serialized Scipion workflow parameters. Return None when those workflow
     parameters cannot be constructed safely.
     """
+    technical_reference = find_emdb_cross_reference(entry)
+    technical_emdb_entry = (
+        emdb_entries.get(technical_reference) if technical_reference is not None else None
+    )
+    emdb_microscopy = (
+        parse_emdb_microscopy(technical_emdb_entry) if technical_emdb_entry is not None else None
+    )
+    microscopy = resolve_microscopy_params(imageset, emdb_microscopy)
+    emdb_subjects = list(
+        dict.fromkeys(
+            subject
+            for emdb_entry in emdb_entries.values()
+            for subject in parse_emdb_subjects(emdb_entry)
+        )
+    )
+
     scipion_params = parse_scipion_params(entry_id, imageset, discovered, microscopy)
     if scipion_params is None:
         return None
@@ -267,7 +314,7 @@ def parse_empiar_entry(
         )
     )
 
-    metadata = _build_datacite_record(entry_id, entry, imageset, scipion_params)
+    metadata = _build_datacite_record(entry_id, entry, imageset, scipion_params, emdb_subjects)
     return OnedataDataset(
         name=dataset_name,
         target_dir=accession,
@@ -280,7 +327,7 @@ def parse_empiar_entry(
 def _parse_sampling_rate(imageset: JsonObject) -> float:
     """Read pixel width or height as A/px, falling back to the legacy value 1.0."""
     for field_name in ("pixel_width", "pixel_height"):
-        sampling_rate = _optional_float(imageset.get(field_name))
+        sampling_rate = _get_optional_float(imageset.get(field_name))
         if sampling_rate is not None:
             return sampling_rate
     return 1.0
@@ -335,18 +382,13 @@ def _build_datacite_record(
     entry: JsonObject,
     imageset: JsonObject,
     scipion_params: ScipionParams,
+    emdb_subjects: list[str],
 ) -> DataCiteRecord:
     """Map EMPIAR metadata fields into a DataCite record."""
     accession = f"EMPIAR-{entry_id}"
-    entry_doi = _as_text(entry.get("entry_doi"))
+    entry_doi = _normalize_doi(entry.get("entry_doi"))
     identifier = entry_doi or f"https://www.ebi.ac.uk/empiar/{accession}"
     identifier_type = IdentifierType.DOI if entry_doi else IdentifierType.URL
-
-    publication_date = _get_first_text(
-        entry.get("release_date"),
-        entry.get("deposition_date"),
-        entry.get("update_date"),
-    )
 
     return DataCiteRecord(
         identifier=identifier,
@@ -354,27 +396,84 @@ def _build_datacite_record(
         creators=_build_creators(entry),
         title=_as_text(entry.get("title")) or accession,
         publisher=_PUBLISHER,
-        publication_year=year_from_iso(publication_date),
+        publication_year=_parse_publication_year(entry),
         resource_type_general=_RESOURCE_TYPE_GENERAL,
         resource_type_value=_RESOURCE_TYPE_VALUE,
-        subjects=_build_subjects(entry, imageset),
+        subjects=_build_subjects(entry, imageset, emdb_subjects),
         dates=_build_dates(entry),
         descriptions=_build_descriptions(entry_id, imageset, scipion_params),
         related_identifiers=_build_related_identifiers(entry),
     )
 
 
+def _build_citation_authors(entry: JsonObject) -> list[Creator]:
+    """Build creators from the first citation containing usable authors."""
+    citations = entry.get("citation", [])
+    if not isinstance(citations, list):
+        return []
+
+    for citation in citations:
+        if not isinstance(citation, dict):
+            continue
+
+        authors = citation.get("authors", [])
+        if not isinstance(authors, list):
+            continue
+
+        creators: list[Creator] = []
+
+        for author in authors:
+            if not isinstance(author, dict):
+                continue
+
+            name = _as_text(author.get("name"))
+            if not name:
+                continue
+
+            identifiers: list[NameIdentifier] = []
+            orcid = _normalize_orcid(author.get("author_orcid"))
+            if orcid:
+                identifiers.append(
+                    NameIdentifier(
+                        value=orcid,
+                        scheme="ORCID",
+                    )
+                )
+
+            creators.append(
+                Creator(
+                    name=name,
+                    name_type=NameType.PERSONAL,
+                    identifiers=identifiers,
+                )
+            )
+
+        if creators:
+            return creators
+
+    return []
+
+
 def _build_creators(entry: JsonObject) -> list[Creator]:
-    """Build creators using authors, investigators, then EMPIAR as fallbacks."""
+    """Build creators using authors, investigators, citations, then EMPIAR."""
     creators = _build_authors(entry)
     if creators:
         return creators
 
-    investigators = _build_investigators(entry)
-    if investigators:
-        return investigators
+    creators = _build_investigators(entry)
+    if creators:
+        return creators
 
-    return [Creator(name="EMPIAR", name_type=NameType.ORGANIZATIONAL)]
+    creators = _build_citation_authors(entry)
+    if creators:
+        return creators
+
+    return [
+        Creator(
+            name="EMPIAR",
+            name_type=NameType.ORGANIZATIONAL,
+        )
+    ]
 
 
 def _build_authors(entry: JsonObject) -> list[Creator]:
@@ -394,17 +493,11 @@ def _build_authors(entry: JsonObject) -> list[Creator]:
         if not name:
             continue
 
-        orcid = _as_text(author.get("author_orcid"))
-        identifiers = (
-            [
-                NameIdentifier(
-                    value=f"https://orcid.org/{orcid}",
-                    scheme="ORCID",
-                )
-            ]
-            if orcid
-            else []
-        )
+        orcid = _normalize_orcid(author.get("author_orcid"))
+        identifiers = []
+        if orcid:
+            identifiers.append(NameIdentifier(value=orcid, scheme="ORCID"))
+
         creators.append(
             Creator(
                 name=name,
@@ -451,7 +544,7 @@ def _build_investigator_name(investigator: JsonObject) -> str:
     return " ".join(name_parts)
 
 
-def _build_subjects(entry: JsonObject, imageset: JsonObject) -> list[str]:
+def _build_subjects(entry: JsonObject, imageset: JsonObject, emdb_subjects: list[str]) -> list[str]:
     """Build an ordered, duplicate-free list of DataCite subjects."""
     subjects = [
         _DEFAULT_SUBJECT,
@@ -462,6 +555,7 @@ def _build_subjects(entry: JsonObject, imageset: JsonObject) -> list[str]:
     category = _as_text(imageset.get("category"))
     if category:
         subjects.append(category)
+    subjects.extend(emdb_subjects)
     # remove duplicates while preserving original order
     return list(dict.fromkeys(subjects))
 
@@ -471,7 +565,7 @@ def _build_dates(entry: JsonObject) -> list[Date]:
     dates: list[Date] = []
     for key, date_type in (
         ("deposition_date", DateType.SUBMITTED),
-        ("release_date", DateType.ISSUED),
+        ("release_date", DateType.AVAILABLE),
         ("update_date", DateType.UPDATED),
     ):
         value = _as_text(entry.get(key))
@@ -507,9 +601,19 @@ def _build_descriptions(
     return descriptions or [Description(value=f"EMPIAR-{entry_id} image dataset")]
 
 
-def _build_related_identifiers(entry: JsonObject) -> list[RelatedIdentifier]:
-    """Map citation DOIs to DataCite supplement relationships."""
-    related: list[RelatedIdentifier] = []
+def _build_related_identifiers(
+    entry: JsonObject,
+) -> list[RelatedIdentifier]:
+    """Build relationships to EMDB entries and documenting publications."""
+    related = [
+        RelatedIdentifier(
+            value=f"https://www.ebi.ac.uk/emdb/{emdb_id}",
+            identifier_type=RelatedIdentifierType.URL,
+            relation_type=RelationType.IS_SOURCE_OF,
+        )
+        for emdb_id in find_emdb_cross_references(entry)
+    ]
+
     citations = entry.get("citation", [])
     if not isinstance(citations, list):
         return related
@@ -517,15 +621,27 @@ def _build_related_identifiers(entry: JsonObject) -> list[RelatedIdentifier]:
     for citation in citations:
         if not isinstance(citation, dict):
             continue
-        doi = _as_text(citation.get("doi"))
+
+        doi = _normalize_doi(citation.get("doi"))
         if doi:
             related.append(
                 RelatedIdentifier(
                     value=doi,
                     identifier_type=RelatedIdentifierType.DOI,
-                    relation_type=RelationType.IS_SUPPLEMENT_TO,
+                    relation_type=RelationType.IS_DOCUMENTED_BY,
                 )
             )
+
+        pubmed_id = _as_text(citation.get("pubmedid"))
+        if pubmed_id:
+            related.append(
+                RelatedIdentifier(
+                    value=f"https://pubmed.ncbi.nlm.nih.gov/{pubmed_id}/",
+                    identifier_type=RelatedIdentifierType.URL,
+                    relation_type=RelationType.IS_DOCUMENTED_BY,
+                )
+            )
+
     return related
 
 
@@ -535,22 +651,12 @@ def _get_filename_from_url(url: str) -> str:
     return PurePosixPath(path).name
 
 
-def _get_first_text(*values: object) -> str | None:
-    """Return the first non-empty normalized string, or None if absent."""
-    for value in values:
-        text = _as_text(value)
-        if text:
-            return text
-
-    return None
-
-
 def _as_text(value: object) -> str:
     """Return a stripped string value, treating other values as empty."""
     return value.strip() if isinstance(value, str) else ""
 
 
-def _nested_object_list(
+def _get_nested_object_list(
     data: JsonObject,
     container_key: str,
     list_key: str,
@@ -567,13 +673,13 @@ def _nested_object_list(
     return [item for item in value if isinstance(item, dict)]
 
 
-def _nested_value(data: JsonObject, container_key: str, value_key: str) -> object:
+def _get_nested_value(data: JsonObject, container_key: str, value_key: str) -> object:
     """Return a value from a nested API object, or None if it is absent."""
     container = data.get(container_key)
     return container.get(value_key) if isinstance(container, dict) else None
 
 
-def _optional_float(value: object) -> float | None:
+def _get_optional_float(value: object) -> float | None:
     """Convert an optional API value to a float."""
     try:
         return float(str(value))
@@ -581,7 +687,7 @@ def _optional_float(value: object) -> float | None:
         return None
 
 
-def _optional_frame_count(value: object) -> int | None:
+def _get_optional_frame_count(value: object) -> int | None:
     """Parse an EMDB frame count, including range-like values such as ``1-40``."""
     if value is None:
         return None
@@ -590,3 +696,35 @@ def _optional_frame_count(value: object) -> int | None:
         return int(str(value).split("-")[-1])
     except ValueError:
         return None
+
+
+def _normalize_doi(value: object) -> str:
+    doi = _as_text(value)
+    lowered = doi.lower()
+
+    for prefix in ("doi:", "https://doi.org/", "http://doi.org/"):
+        if lowered.startswith(prefix):
+            return doi[len(prefix) :].strip()
+
+    return doi
+
+
+def _normalize_orcid(value: object) -> str:
+    orcid = _as_text(value)
+    if not orcid:
+        return ""
+
+    if orcid.startswith(("https://", "http://")):
+        return orcid
+
+    return f"https://orcid.org/{orcid}"
+
+
+def _parse_publication_year(entry: JsonObject) -> int:
+    for key in ("release_date", "deposition_date", "update_date"):
+        value = _as_text(entry.get(key))
+        year = value[:_YEAR_LENGTH]
+        if len(year) == _YEAR_LENGTH and year.isdigit():
+            return int(year)
+
+    return _UNKNOWN_PUBLICATION_YEAR
