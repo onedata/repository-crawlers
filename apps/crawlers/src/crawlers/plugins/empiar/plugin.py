@@ -28,12 +28,9 @@ from crawlers.core import (
 )
 from crawlers.core.dataset import OnedataDataset
 from crawlers.plugins.empiar.api import EmpiarApiClient
+from crawlers.plugins.empiar.emdb import find_emdb_cross_references
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
-from crawlers.plugins.empiar.parser import (
-    find_emdb_cross_references,
-    parse_empiar_entry,
-    pick_movie_imageset,
-)
+from crawlers.plugins.empiar.parser import parse_empiar_entry, pick_movie_imageset
 from crawlers.ui import console
 
 

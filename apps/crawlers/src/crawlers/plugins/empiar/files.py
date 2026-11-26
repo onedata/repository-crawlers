@@ -7,7 +7,8 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 from collections import Counter, deque
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from urllib.parse import urljoin
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urljoin, urlparse
 
 from crawlers.core import Err, HttpFailure, Ok, Result
 from crawlers.plugins.empiar.api import EmpiarApiClient
@@ -27,6 +28,12 @@ _GAIN_KEYWORDS = (
 )
 _GAIN_EXTENSIONS = (".dm3", ".dm4")
 _MOVIE_EXTENSIONS = (".tif", ".tiff", ".mrc", ".mrcs", ".eer")
+
+
+def filename_from_url(url: str) -> str:
+    """Extract and URL-decode the final path component of a file URL."""
+    path = unquote(urlparse(url).path)
+    return PurePosixPath(path).name
 
 
 @dataclass(frozen=True)
