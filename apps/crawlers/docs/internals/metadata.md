@@ -82,6 +82,10 @@ classDiagram
         related_identifiers : list~RelatedIdentifier~
         rights_list : list~Rights~
         version : str | None
+        contributors : list~Contributor~
+        language : str | None
+        formats : list~str~
+        funding_references : list~FundingReference~
         +to_xml() str
     }
 
@@ -89,6 +93,20 @@ classDiagram
         name : str
         name_type : NameType
         identifiers : list~NameIdentifier~
+        affiliations : list~str~
+    }
+
+    class Contributor {
+        name : str
+        contributor_type : ContributorType
+        name_type : NameType
+        identifiers : list~NameIdentifier~
+        affiliations : list~str~
+    }
+
+    class FundingReference {
+        funder_name : str
+        award_number : str | None
     }
 
     class Date {
@@ -124,6 +142,7 @@ classDiagram
         COLLECTED
         UPDATED
         ISSUED
+        AVAILABLE
         CREATED
         SUBMITTED
     }
@@ -134,13 +153,22 @@ classDiagram
         ORGANIZATIONAL
     }
 
+    class ContributorType {
+        <<enumeration>>
+        CONTACT_PERSON
+        PROJECT_LEADER
+    }
+
     DataCiteRecord --> Creator : creators
+    DataCiteRecord --> Contributor : contributors
     DataCiteRecord --> Date : dates
     DataCiteRecord --> Description : descriptions
     DataCiteRecord --> RelatedIdentifier : related_identifiers
     DataCiteRecord --> GeoLocationPolygon : geo_locations
+    DataCiteRecord --> FundingReference : funding_references
     DataCiteRecord --> IdentifierType : identifier_type
     Creator --> NameType : name_type
+    Contributor --> ContributorType : contributor_type
     Date --> DateType : date_type
 ```
 
@@ -165,12 +193,16 @@ properties. The record supports:
 | PublicationYear | M | `publication_year` |
 | ResourceType | M | `resource_type_general`, `resource_type_value` |
 | Subjects | R | `subjects` |
+| Contributors | R | `contributors` (with identifiers and affiliations) |
 | Dates | R | `dates` (with `DateType`) |
+| Language | O | `language` |
 | GeoLocations | R | `geo_locations` (polygon points) |
 | Descriptions | R | `descriptions` (with `description_type`) |
 | RelatedIdentifiers | R | `related_identifiers` (with type + relation) |
-| Rights | R | `rights_list` (with optional URI) |
-| Version | R | `version` |
+| Formats | O | `formats` |
+| Rights | O | `rights_list` (with optional URI and identifier) |
+| Version | O | `version` |
+| FundingReferences | O | `funding_references` |
 
 ### Usage Pattern
 

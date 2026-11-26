@@ -9,17 +9,21 @@ import json
 from crawlers.core import JsonObject
 from crawlers.core.dataset import OnedataDataset, OnedataFile
 from crawlers.metadata.datacite import (
+    Contributor,
+    ContributorType,
     Creator,
     DataCiteRecord,
     Date,
     DateType,
     Description,
+    FundingReference,
     IdentifierType,
     NameIdentifier,
     NameType,
     RelatedIdentifier,
     RelatedIdentifierType,
     RelationType,
+    Rights,
 )
 from crawlers.plugins.empiar.emdb import (
     find_emdb_cross_reference,
@@ -40,6 +44,12 @@ _PUBLISHER = "Electron Microscopy Public Image Archive (EMPIAR)"
 _RESOURCE_TYPE_GENERAL = "Dataset"
 _RESOURCE_TYPE_VALUE = "Cryo-electron microscopy image dataset"
 _DEFAULT_SUBJECT = "Cryogenic electron microscopy"
+_ORCID_SCHEME_URI = "https://orcid.org"
+_CC0_RIGHTS = Rights(
+    text="CC0 1.0 Universal (CC0 1.0) Public Domain Dedication",
+    uri="https://creativecommons.org/publicdomain/zero/1.0/",
+    identifier="CC0-1.0",
+)
 _YEAR_LENGTH = 4
 _UNKNOWN_PUBLICATION_YEAR = 9999
 
@@ -147,9 +157,14 @@ def _build_datacite_record(
         resource_type_general=_RESOURCE_TYPE_GENERAL,
         resource_type_value=_RESOURCE_TYPE_VALUE,
         subjects=_build_subjects(entry, imageset, emdb_subjects),
+        contributors=_build_contributors(entry),
         dates=_build_dates(entry),
+        language=_build_language(entry),
         descriptions=_build_descriptions(entry_id, imageset, scipion_params),
         related_identifiers=_build_related_identifiers(entry),
+        formats=_build_formats(imageset),
+        rights_list=[_CC0_RIGHTS],
+        funding_references=_build_funding_references(entry),
     )
 
 
@@ -177,21 +192,11 @@ def _build_citation_authors(entry: JsonObject) -> list[Creator]:
             if not name:
                 continue
 
-            identifiers: list[NameIdentifier] = []
-            orcid = _normalize_orcid(author.get("author_orcid"))
-            if orcid:
-                identifiers.append(
-                    NameIdentifier(
-                        value=orcid,
-                        scheme="ORCID",
-                    )
-                )
-
             creators.append(
                 Creator(
                     name=name,
                     name_type=NameType.PERSONAL,
-                    identifiers=identifiers,
+                    identifiers=_build_name_identifiers(author),
                 )
             )
 
@@ -240,16 +245,12 @@ def _build_authors(entry: JsonObject) -> list[Creator]:
         if not name:
             continue
 
-        orcid = _normalize_orcid(author.get("author_orcid"))
-        identifiers = []
-        if orcid:
-            identifiers.append(NameIdentifier(value=orcid, scheme="ORCID"))
-
         creators.append(
             Creator(
                 name=name,
                 name_type=NameType.PERSONAL,
-                identifiers=identifiers,
+                identifiers=_build_name_identifiers(author),
+                affiliations=_build_affiliations(author),
             )
         )
 
@@ -269,7 +270,14 @@ def _build_investigators(entry: JsonObject) -> list[Creator]:
 
         name = _build_investigator_name(investigator)
         if name:
-            results.append(Creator(name=name, name_type=NameType.PERSONAL))
+            results.append(
+                Creator(
+                    name=name,
+                    name_type=NameType.PERSONAL,
+                    identifiers=_build_name_identifiers(investigator),
+                    affiliations=_build_affiliations(investigator),
+                )
+            )
 
     return results
 
@@ -289,6 +297,74 @@ def _build_investigator_name(investigator: JsonObject) -> str:
         name_parts.append(last_name)
 
     return " ".join(name_parts)
+
+
+def _build_name_identifiers(person: JsonObject) -> list[NameIdentifier]:
+    """Build the optional ORCID identifier attached to a person."""
+    orcid = _normalize_orcid(person.get("author_orcid"))
+    if not orcid:
+        return []
+
+    return [
+        NameIdentifier(
+            value=orcid,
+            scheme="ORCID",
+            scheme_uri=_ORCID_SCHEME_URI,
+        )
+    ]
+
+
+def _build_affiliations(person: JsonObject) -> list[str]:
+    """Return the person's organization as a DataCite affiliation."""
+    organization = _as_text(person.get("organization"))
+    return [organization] if organization else []
+
+
+def _build_contributors(entry: JsonObject) -> list[Contributor]:
+    """Build project-leader and contact-person contributors."""
+    contributors: list[Contributor] = []
+    seen_names: set[str] = set()
+
+    investigators = entry.get("principal_investigator", [])
+    if isinstance(investigators, list):
+        for investigator in investigators:
+            if not isinstance(investigator, dict):
+                continue
+
+            name = _build_investigator_name(investigator)
+            if not name or name in seen_names:
+                continue
+
+            seen_names.add(name)
+            contributors.append(
+                Contributor(
+                    name=name,
+                    contributor_type=ContributorType.PROJECT_LEADER,
+                    identifiers=_build_name_identifiers(investigator),
+                    affiliations=_build_affiliations(investigator),
+                )
+            )
+
+    corresponding_author = entry.get("corresponding_author")
+    if not isinstance(corresponding_author, dict):
+        return contributors
+
+    author = corresponding_author.get("author")
+    if not isinstance(author, dict):
+        return contributors
+
+    name = _build_investigator_name(author)
+    if name and name not in seen_names:
+        contributors.append(
+            Contributor(
+                name=name,
+                contributor_type=ContributorType.CONTACT_PERSON,
+                identifiers=_build_name_identifiers(author),
+                affiliations=_build_affiliations(author),
+            )
+        )
+
+    return contributors
 
 
 def _build_subjects(entry: JsonObject, imageset: JsonObject, emdb_subjects: list[str]) -> list[str]:
@@ -319,6 +395,27 @@ def _build_dates(entry: JsonObject) -> list[Date]:
         if value:
             dates.append(Date(value=value, date_type=date_type))
     return dates
+
+
+def _build_language(entry: JsonObject) -> str | None:
+    """Return the first citation language in normalized form."""
+    citations = entry.get("citation", [])
+    if not isinstance(citations, list):
+        return None
+
+    languages = sorted(
+        {
+            language
+            for citation in citations
+            if isinstance(citation, dict)
+            if (language := _as_text(citation.get("language")))
+        }
+    )
+    if not languages:
+        return None
+
+    language = languages[0]
+    return "en" if language.lower() == "english" else language
 
 
 def _build_descriptions(
@@ -390,6 +487,40 @@ def _build_related_identifiers(
             )
 
     return related
+
+
+def _build_formats(imageset: JsonObject) -> list[str]:
+    """Return formats declared by the selected movie imageset."""
+    formats = [
+        _as_text(imageset.get("header_format")),
+        _as_text(imageset.get("data_format")),
+    ]
+    return list(dict.fromkeys(value for value in formats if value))
+
+
+def _build_funding_references(entry: JsonObject) -> list[FundingReference]:
+    """Map EMPIAR grant references to DataCite funding references."""
+    grants = entry.get("grant_references", [])
+    if not isinstance(grants, list):
+        return []
+
+    references: list[FundingReference] = []
+    for grant in grants:
+        if not isinstance(grant, dict):
+            continue
+
+        funder_name = _as_text(grant.get("funding_body"))
+        if not funder_name:
+            continue
+
+        references.append(
+            FundingReference(
+                funder_name=funder_name,
+                award_number=_as_text(grant.get("code")) or None,
+            )
+        )
+
+    return references
 
 
 def _as_text(value: object) -> str:
