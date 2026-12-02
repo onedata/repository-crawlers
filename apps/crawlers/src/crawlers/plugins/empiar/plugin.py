@@ -7,6 +7,7 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -19,8 +20,10 @@ from crawlers.core import (
     Err,
     HttpClient,
     HttpConfig,
+    HttpFailure,
     JsonObject,
     Ok,
+    ResponseFailure,
     Result,
     RunContext,
     model_validator,
@@ -202,7 +205,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             yield entry_id
             yielded += 1
 
-    async def process(
+    async def process(  # noqa: PLR0911
         self,
         entry_id: int,
         /,
@@ -210,10 +213,11 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         """
         Fetch, discover, enrich, and map one EMPIAR entry.
 
-        Required EMPIAR metadata and file-listing failures are propagated as
-        `Err`. Entries without a usable movie imageset, gain, movie pattern,
-        or gain orientation are skipped. EMDB enrichment is optional and falls
-        back to legacy microscopy defaults when unavailable.
+        Required EMPIAR metadata, file-listing failures, and non-404 failures
+        of the first EMDB reference are propagated as `Err`. Entries without a
+        usable movie imageset, gain, movie pattern, or gain orientation are
+        skipped. A missing first EMDB reference falls back to legacy microscopy
+        defaults; failures of later references are ignored.
         """
         entry_result = await self._api_client.get_entry(entry_id)
         if isinstance(entry_result, Err):
@@ -241,7 +245,11 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: movie and gain discovery failed")
             return None
 
-        emdb_entries = await self._fetch_optional_emdb_entries(entry_id, entry)
+        emdb_result = await self._fetch_emdb_entries(entry_id, entry)
+        if isinstance(emdb_result, Err):
+            return emdb_result
+
+        emdb_entries = emdb_result.value
         dataset = parse_empiar_entry(
             entry_id,
             entry,
@@ -273,26 +281,37 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         for entry_id in result.value:
             yield entry_id
 
-    async def _fetch_optional_emdb_entries(
+    async def _fetch_emdb_entries(
         self,
         entry_id: int,
         entry: JsonObject,
-    ) -> dict[str, JsonObject]:
+    ) -> Result[dict[str, JsonObject], HttpFailure]:
+        """
+        Fetch linked EMDB entries, requiring the first unless it returns 404.
+
+        Failures of later references are logged and ignored because those
+        entries contribute only optional subjects.
+        """
         entries: dict[str, JsonObject] = {}
+        cross_references = find_emdb_cross_references(entry)
+        for index, reference in enumerate(cross_references):
+            result = await self._api_client.get_emdb_entry(reference)
 
-        for cross_reference in find_emdb_cross_references(entry):
-            result = await self._api_client.get_emdb_entry(cross_reference)
+            match result:
+                case Ok(value=data):
+                    entries[reference] = data
+                case Err(value=ResponseFailure(status=HTTPStatus.NOT_FOUND)):
+                    continue
+                case Err(value=failure) if index == 0:
+                    # A non-404 failure of the technical reference must be retried.
+                    return Err(failure)
+                case Err(value=failure):
+                    console.warning(
+                        f"EMPIAR-{entry_id}: failed to fetch optional "
+                        f"{reference} metadata: {failure}"
+                    )
 
-            if isinstance(result, Err):
-                console.debug(
-                    f"EMPIAR-{entry_id}: failed to fetch optional "
-                    f"{cross_reference} metadata: {result.value}"
-                )
-                continue
-
-            entries[cross_reference] = result.value
-
-        return entries
+        return Ok(entries)
 
 
 def _select_movie_imageset(
