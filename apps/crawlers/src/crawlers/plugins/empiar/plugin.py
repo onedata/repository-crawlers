@@ -36,6 +36,9 @@ from crawlers.plugins.empiar.files import EmpiarFileDiscovery
 from crawlers.plugins.empiar.parser import parse_empiar_entry, pick_movie_imageset
 from crawlers.ui import console
 
+_MIN_EMPIAR_ID = 10_000
+_MAX_EMPIAR_ID = 99_999
+
 
 @dataclass(frozen=True)
 class _SelectedMovieImageset:
@@ -94,7 +97,7 @@ class EmpiarSelection(ConfigBase):
     )
 
     @model_validator
-    def _validate_selection(self) -> None:
+    def _validate_selection_modes(self) -> None:
         selected_modes = 0
 
         if self.entries:
@@ -120,6 +123,18 @@ class EmpiarSelection(ConfigBase):
                 "Choose exactly one entry selection method: positional IDs, --ids-file, "
                 "--all, or the --from/--to range"
             )
+
+    @model_validator
+    def _validate_entries(self) -> None:
+        if self.entries:
+            for entry in self.entries:
+                _validate_entry_id(entry)
+
+        if self.from_id is not None:
+            _validate_entry_id(self.from_id)
+
+        if self.to_id is not None:
+            _validate_entry_id(self.to_id)
 
 
 class EmpiarCrawlConfig(EmpiarSelection, EmpiarApiConfig, CrawlConfig, kw_only=True):
@@ -345,6 +360,20 @@ def _read_entry_ids(path: Path) -> list[int]:
 
         if not value.isdigit():
             raise ValueError(f"{path}:{line_number}: invalid EMPIAR ID {value!r}")
-        entry_ids.append(int(value))
+
+        entry_id = int(value)
+        try:
+            _validate_entry_id(entry_id)
+        except ValueError as error:
+            raise ValueError(f"{path}:{line_number}: {error}") from error
+
+        entry_ids.append(entry_id)
 
     return entry_ids
+
+
+def _validate_entry_id(entry_id: int) -> None:
+    if not _MIN_EMPIAR_ID <= entry_id <= _MAX_EMPIAR_ID:
+        raise ValueError(
+            f"EMPIAR ID {entry_id} must be between {_MIN_EMPIAR_ID} and {_MAX_EMPIAR_ID}"
+        )
