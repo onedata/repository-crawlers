@@ -116,11 +116,17 @@ def parse_empiar_entry(
     title = _as_text(entry.get("title"))
     dataset_name = f"{accession} - {title}" if title else accession
 
-    files = [OnedataFile(path=filename_from_url(url), url=url) for url in discovered.movies]
+    files = [
+        OnedataFile(
+            path=f"movies/{filename_from_url(file.url)}",
+            url=file.url,
+        )
+        for file in discovered.movies
+    ]
     files.append(
         OnedataFile(
-            path=filename_from_url(discovered.gain),
-            url=discovered.gain,
+            path=f"gain/{filename_from_url(discovered.gain.url)}",
+            url=discovered.gain.url,
         )
     )
 

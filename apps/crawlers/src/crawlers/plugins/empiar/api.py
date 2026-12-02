@@ -7,6 +7,7 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 import re
 from dataclasses import dataclass
 from http import HTTPStatus
+from urllib.parse import urljoin
 
 from crawlers.core import (
     Err,
@@ -70,7 +71,7 @@ class EmpiarApiClient:
         entries rather than children of the requested directory.
         """
         result = await self._http.get_text(url)
-        return result.map(_parse_directory_listing)
+        return result.map(lambda html: _parse_directory_listing(url, html))
 
     async def get_entry_ids(
         self, *, from_id: int | None = None, to_id: int | None = None, page_size: int = 100
@@ -132,13 +133,13 @@ def _extract_entry(data: JsonObject, entry_id: int) -> JsonObject:
     return entry if isinstance(entry, dict) else {}
 
 
-def _parse_directory_listing(html: str) -> list[ListedFile]:
+def _parse_directory_listing(url: str, html: str) -> list[ListedFile]:
     """Parse relative child links from an Apache/nginx directory listing."""
     entries: list[ListedFile] = []
     for href in _DIRECTORY_ENTRY_HREF_PATTERN.findall(html):
         if href in ("../", "/") or href.startswith("/"):
             continue
-        entries.append(ListedFile(name=href, is_dir=href.endswith("/")))
+        entries.append(ListedFile(name=href, url=urljoin(url, href), is_dir=href.endswith("/")))
     return entries
 
 

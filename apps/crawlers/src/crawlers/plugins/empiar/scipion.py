@@ -54,9 +54,13 @@ def parse_scipion_params(
     sampling_rate = _parse_sampling_rate(imageset)
 
     destination_dir = f"EMPIAR-{entry_id}"
-    moviespath = f"./{destination_dir}/"
-    gain_filename = filename_from_url(discovered.gain)
-    gain = f"{moviespath}{gain_filename}"
+    dataset_path = f"./{destination_dir}"
+
+    moviespath = f"{dataset_path}/movies/"
+
+    gain_filename = filename_from_url(discovered.gain.url)
+    gain = f"{dataset_path}/gain/{gain_filename}"
+
     return ScipionParams(
         moviespath=moviespath,
         filepatern=discovered.pattern,

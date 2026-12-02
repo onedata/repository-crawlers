@@ -1,6 +1,6 @@
 """Tests for the EMPIAR dataset parser."""
 
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles
+from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
 from crawlers.plugins.empiar.parser import parse_empiar_entry
 
 
@@ -43,8 +43,18 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
         "data_format": "MRC",
     }
     discovered = EmpiarDatasetFiles(
-        movies=["https://example.org/data/movie%2001.tif"],
-        gain="https://example.org/data/gain.dm4",
+        movies=[
+            ListedFile(
+                name="movie%2001.tif",
+                url="https://example.org/data/movie%2001.tif",
+                is_dir=False,
+            )
+        ],
+        gain=ListedFile(
+            name="gain.dm4",
+            url="https://example.org/data/gain.dm4",
+            is_dir=False,
+        ),
         pattern="*.tif",
     )
 
@@ -59,7 +69,7 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
     assert parsed is not None
     assert parsed.name == "EMPIAR-10305 - Cryo-EM structure of TMV in water"
     assert parsed.files[0].url == "https://example.org/data/movie%2001.tif"
-    assert parsed.files[0].path == "movie 01.tif"
+    assert parsed.files[0].path == "movies/movie 01.tif"
     assert parsed.metadata_xml is not None
     assert 'identifierType="DOI">10.6019/EMPIAR-10305<' in parsed.metadata_xml
     assert "Weis F" in parsed.metadata_xml
@@ -82,8 +92,18 @@ def test_parse_empiar_entry_skips_record_without_gain_orientation() -> None:
         {"title": "Entry without orientation", "release_date": "2018-01-02"},
         {"details": "Raw frames without gain correction."},
         EmpiarDatasetFiles(
-            movies=["https://example.org/movie.mrc"],
-            gain="https://example.org/gain.dm4",
+            movies=[
+                ListedFile(
+                    name="movie.mrc",
+                    url="https://example.org/movie.mrc",
+                    is_dir=False,
+                )
+            ],
+            gain=ListedFile(
+                name="gain.dm4",
+                url="https://example.org/gain.dm4",
+                is_dir=False,
+            ),
             pattern="*.mrc",
         ),
         {},

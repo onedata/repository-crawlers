@@ -9,20 +9,21 @@ from typing import TypedDict
 
 
 @dataclass(frozen=True)
-class EmpiarDatasetFiles:
-    """Movie URLs, gain URL, and Scipion movie glob selected for one entry."""
-
-    movies: list[str]
-    gain: str
-    pattern: str
-
-
-@dataclass(frozen=True)
 class ListedFile:
     """One immediate child from an HTTP directory listing."""
 
     name: str
+    url: str
     is_dir: bool
+
+
+@dataclass(frozen=True)
+class EmpiarDatasetFiles:
+    """Movie URLs, gain URL, and Scipion movie glob selected for one entry."""
+
+    movies: list[ListedFile]
+    gain: ListedFile
+    pattern: str
 
 
 @dataclass(frozen=True)

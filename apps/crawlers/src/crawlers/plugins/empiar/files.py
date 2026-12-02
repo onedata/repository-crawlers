@@ -93,15 +93,14 @@ class EmpiarFileDiscovery:
             return Err(entries_result.value)
 
         entries = entries_result.value
-        file_names = [entry.name for entry in entries if not entry.is_dir]
-        file_pattern = _guess_filepattern(file_names)
+        file_pattern = _guess_filepattern(entries, gain_file)
         if not file_pattern:
             console.debug(
                 f"EMPIAR-{entry_id}: no supported movie files found in {movies_directory}"
             )
             return Ok(None)
 
-        movies = _file_urls_by_pattern(movies_directory, entries, file_pattern)
+        movies = _files_by_pattern(entries, file_pattern, gain_file)
         return Ok(
             EmpiarDatasetFiles(
                 movies=movies,
@@ -152,6 +151,64 @@ class EmpiarFileDiscovery:
         return (
             await self._refine_to_files_dir(found_result.value) if found_result.value else Ok(None)
         )
+
+    async def find_gain_file(
+        self,
+        entry_id: int,
+        movies_dir_url: str,
+        *,
+        max_levels_up: int = 2,
+        max_subdir_depth: int = 2,
+    ) -> Result[ListedFile | None, HttpFailure]:
+        """
+        Find a gain file in the movie directory or its nearby parents.
+
+        Search at most `max_levels_up` parents without leaving the current
+        EMPIAR entry. At each level, first inspect files in that directory,
+        then recursively inspect sibling directories whose names suggest gain
+        data, such as `gainRefer/`. Return the complete gain URL rather than
+        the legacy `(directory, filename)` pair.
+        """
+        if not movies_dir_url:
+            return Ok(None)
+
+        root = f"{self._files_base_url}/{entry_id}/"
+        url = movies_dir_url.rstrip("/") + "/"
+        visited: set[str] = set()
+
+        for _ in range(max_levels_up + 1):
+            if url in visited:
+                break
+            visited.add(url)
+
+            entries_result = await self._api_client.list_dir(url)
+            if isinstance(entries_result, Err):
+                return Err(entries_result.value)
+
+            entries = entries_result.value
+            candidate = _find_gain_candidate(entries)
+            if candidate:
+                return Ok(candidate)
+
+            for entry in entries:
+                if entry.is_dir and _is_gain_file(entry):
+                    nested_result = await self._search_gain_in_subdir(
+                        urljoin(url, entry.name),
+                        max_subdir_depth,
+                    )
+                    if isinstance(nested_result, Err):
+                        return Err(nested_result.value)
+                    if nested_result.value:
+                        return Ok(nested_result.value)
+
+            if url == root:
+                break
+            parent = _parent_url(url)
+            if not parent.startswith(root):
+                break
+            url = parent
+
+        return Ok(None)
 
     async def _bfs_find_movies_dir(
         self,
@@ -218,69 +275,11 @@ class EmpiarFileDiscovery:
 
         return Ok(url)
 
-    async def find_gain_file(
-        self,
-        entry_id: int,
-        movies_dir_url: str,
-        *,
-        max_levels_up: int = 2,
-        max_subdir_depth: int = 2,
-    ) -> Result[str | None, HttpFailure]:
-        """
-        Find a gain file in the movie directory or its nearby parents.
-
-        Search at most `max_levels_up` parents without leaving the current
-        EMPIAR entry. At each level, first inspect files in that directory,
-        then recursively inspect sibling directories whose names suggest gain
-        data, such as `gainRefer/`. Return the complete gain URL rather than
-        the legacy `(directory, filename)` pair.
-        """
-        if not movies_dir_url:
-            return Ok(None)
-
-        root = f"{self._files_base_url}/{entry_id}/"
-        url = movies_dir_url.rstrip("/") + "/"
-        visited: set[str] = set()
-
-        for _ in range(max_levels_up + 1):
-            if url in visited:
-                break
-            visited.add(url)
-
-            entries_result = await self._api_client.list_dir(url)
-            if isinstance(entries_result, Err):
-                return Err(entries_result.value)
-
-            entries = entries_result.value
-            candidate = _find_gain_candidate(url, entries)
-            if candidate:
-                return Ok(candidate)
-
-            for entry in entries:
-                if entry.is_dir and _is_gain_file(entry.name):
-                    nested_result = await self._search_gain_in_subdir(
-                        urljoin(url, entry.name),
-                        max_subdir_depth,
-                    )
-                    if isinstance(nested_result, Err):
-                        return Err(nested_result.value)
-                    if nested_result.value:
-                        return Ok(nested_result.value)
-
-            if url == root:
-                break
-            parent = _parent_url(url)
-            if not parent.startswith(root):
-                break
-            url = parent
-
-        return Ok(None)
-
     async def _search_gain_in_subdir(
         self,
         directory_url: str,
         max_depth: int,
-    ) -> Result[str | None, HttpFailure]:
+    ) -> Result[ListedFile | None, HttpFailure]:
         """
         Search recursively inside a directory already identified as gain-related.
 
@@ -300,7 +299,7 @@ class EmpiarFileDiscovery:
         entries = entries_result.value
         directories = [entry for entry in entries if entry.is_dir]
 
-        candidate = _find_gain_candidate(directory_url, entries, allow_single_file=True)
+        candidate = _find_gain_candidate(entries, allow_single_file=True)
         if candidate:
             return Ok(candidate)
 
@@ -317,26 +316,27 @@ class EmpiarFileDiscovery:
         return Ok(None)
 
 
-def _file_urls_by_pattern(
-    directory_url: str,
-    entries: list[ListedFile],
-    pattern: str,
-) -> list[str]:
+def _files_by_pattern(
+    entries: list[ListedFile], pattern: str, gain_file: ListedFile
+) -> list[ListedFile]:
     """Return URLs for immediate child files matching a glob pattern."""
-    base_url = directory_url.rstrip("/") + "/"
-    return [
-        urljoin(base_url, entry.name)
-        for entry in entries
-        if not entry.is_dir and fnmatchcase(entry.name.lower(), pattern.lower())
-    ]
+    results = []
+    for entry in entries:
+        if entry.is_dir:
+            continue
+        if entry == gain_file:
+            continue
+        if not fnmatchcase(entry.name.lower(), pattern.lower()):
+            continue
+        results.append(entry)
+    return results
 
 
 def _find_gain_candidate(
-    directory_url: str,
     entries: list[ListedFile],
     *,
     allow_single_file: bool = False,
-) -> str | None:
+) -> ListedFile | None:
     """
     Select a gain file from one directory without traversing children.
 
@@ -349,15 +349,15 @@ def _find_gain_candidate(
     directories = [entry for entry in entries if entry.is_dir]
 
     for entry in files:
-        if _is_gain_file(entry.name):
-            return urljoin(directory_url, entry.name)
+        if _is_gain_file(entry):
+            return entry
 
-    extension_match = _find_gain_by_extension([entry.name for entry in files])
+    extension_match = _find_gain_by_extension(files)
     if extension_match:
-        return urljoin(directory_url, extension_match)
+        return extension_match
 
     if allow_single_file and len(files) == 1 and not directories:
-        return urljoin(directory_url, files[0].name)
+        return files[0]
 
     return None
 
@@ -368,19 +368,21 @@ def _parent_url(url: str) -> str:
     return trimmed[: trimmed.rfind("/") + 1]
 
 
-def _is_gain_file(name: str) -> bool:
+def _is_gain_file(file: ListedFile) -> bool:
     """Return whether a filename or directory name suggests gain data."""
+    name = file.name
     lowered = name.lower()
     return any(keyword in lowered for keyword in _GAIN_KEYWORDS) or lowered.endswith(".gain")
 
 
-def _extension(name: str) -> str:
+def _extension(file: ListedFile) -> str:
     """Return a lowercase filename extension, including its leading dot."""
+    name = file.name
     index = name.rfind(".")
     return name[index:].lower() if index != -1 else ""
 
 
-def _find_gain_by_extension(file_names: list[str]) -> str | None:
+def _find_gain_by_extension(files: list[ListedFile]) -> ListedFile | None:
     """
     Find one unambiguous Gatan-format gain file alongside movie files.
 
@@ -389,15 +391,15 @@ def _find_gain_by_extension(file_names: list[str]) -> str | None:
     commonly the gain reference. Multiple Gatan candidates are ambiguous and
     therefore produce no match.
     """
-    movie_like = [name for name in file_names if _extension(name) in _MOVIE_EXTENSIONS]
+    movie_like = [file for file in files if _extension(file) in _MOVIE_EXTENSIONS]
     if not movie_like:
         return None
 
-    candidates = [name for name in file_names if _extension(name) in _GAIN_EXTENSIONS]
+    candidates = [file for file in files if _extension(file) in _GAIN_EXTENSIONS]
     return candidates[0] if len(candidates) == 1 else None
 
 
-def _guess_filepattern(file_names: list[str]) -> str | None:
+def _guess_filepattern(entries: list[ListedFile], gain: ListedFile) -> str | None:
     """
     Determine the Scipion movie glob from extensions present in the directory.
 
@@ -406,10 +408,14 @@ def _guess_filepattern(file_names: list[str]) -> str | None:
     `.mrc` files. The most frequent supported extension is used, preserving
     its spelling from the listed filename.
     """
+    files = [entry for entry in entries if not entry.is_dir]
     counts: Counter[str] = Counter()
-    for name in file_names:
-        extension = _extension(name)
+    for file in files:
+        if file == gain:
+            continue
+        extension = _extension(file)
         if extension in _MOVIE_EXTENSIONS:
+            name = file.name
             counts[name[-len(extension) :]] += 1
 
     if not counts:
