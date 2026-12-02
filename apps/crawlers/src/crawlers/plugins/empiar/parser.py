@@ -32,7 +32,6 @@ from crawlers.plugins.empiar.emdb import (
     parse_emdb_subjects,
     resolve_microscopy_params,
 )
-from crawlers.plugins.empiar.files import filename_from_url
 from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ScipionParams
 from crawlers.plugins.empiar.scipion import parse_scipion_params
 
@@ -118,14 +117,14 @@ def parse_empiar_entry(
 
     files = [
         OnedataFile(
-            path=f"movies/{filename_from_url(file.url)}",
+            path=f"movies/{file.name}",
             url=file.url,
         )
         for file in discovered.movies
     ]
     files.append(
         OnedataFile(
-            path=f"gain/{filename_from_url(discovered.gain.url)}",
+            path=f"gain/{discovered.gain.name}",
             url=discovered.gain.url,
         )
     )

@@ -7,7 +7,8 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 import re
 from dataclasses import dataclass
 from http import HTTPStatus
-from urllib.parse import urljoin
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urljoin, urlparse
 
 from crawlers.core import (
     Err,
@@ -133,13 +134,26 @@ def _extract_entry(data: JsonObject, entry_id: int) -> JsonObject:
     return entry if isinstance(entry, dict) else {}
 
 
+def _decoded_filename_from_url(url: str) -> str:
+    """Extract and URL-decode the final path component of a file URL."""
+    path = unquote(urlparse(url).path)
+    return PurePosixPath(path).name
+
+
 def _parse_directory_listing(url: str, html: str) -> list[ListedFile]:
     """Parse relative child links from an Apache/nginx directory listing."""
     entries: list[ListedFile] = []
     for href in _DIRECTORY_ENTRY_HREF_PATTERN.findall(html):
         if href in ("../", "/") or href.startswith("/"):
             continue
-        entries.append(ListedFile(name=href, url=urljoin(url, href), is_dir=href.endswith("/")))
+        entry_url = urljoin(url, href)
+        entries.append(
+            ListedFile(
+                name=_decoded_filename_from_url(entry_url),
+                url=entry_url,
+                is_dir=href.endswith("/"),
+            )
+        )
     return entries
 
 

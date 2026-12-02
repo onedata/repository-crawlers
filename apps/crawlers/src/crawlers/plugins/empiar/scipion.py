@@ -8,7 +8,6 @@ import re
 from dataclasses import dataclass
 
 from crawlers.core import JsonObject
-from crawlers.plugins.empiar.files import filename_from_url
 from crawlers.plugins.empiar.models import EmpiarDatasetFiles, MicroscopyParams, ScipionParams
 from crawlers.ui import console
 
@@ -58,7 +57,7 @@ def parse_scipion_params(
 
     moviespath = f"{dataset_path}/movies/"
 
-    gain_filename = filename_from_url(discovered.gain.url)
+    gain_filename = discovered.gain.name
     gain = f"{dataset_path}/gain/{gain_filename}"
 
     return ScipionParams(

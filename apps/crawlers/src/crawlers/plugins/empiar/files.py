@@ -7,8 +7,6 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 from collections import Counter, deque
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from pathlib import PurePosixPath
-from urllib.parse import unquote, urljoin, urlparse
 
 from crawlers.core import Err, HttpFailure, Ok, Result
 from crawlers.plugins.empiar.api import EmpiarApiClient
@@ -28,12 +26,6 @@ _GAIN_KEYWORDS = (
 )
 _GAIN_EXTENSIONS = (".dm3", ".dm4")
 _MOVIE_EXTENSIONS = (".tif", ".tiff", ".mrc", ".mrcs", ".eer")
-
-
-def filename_from_url(url: str) -> str:
-    """Extract and URL-decode the final path component of a file URL."""
-    path = unquote(urlparse(url).path)
-    return PurePosixPath(path).name
 
 
 @dataclass(frozen=True)
@@ -193,7 +185,7 @@ class EmpiarFileDiscovery:
             for entry in entries:
                 if entry.is_dir and _is_gain_file(entry):
                     nested_result = await self._search_gain_in_subdir(
-                        urljoin(url, entry.name),
+                        entry.url,
                         max_subdir_depth,
                     )
                     if isinstance(nested_result, Err):
@@ -244,7 +236,7 @@ class EmpiarFileDiscovery:
             for entry in entries_result.value:
                 if not entry.is_dir:
                     continue
-                child_url = urljoin(node.url, entry.name)
+                child_url = entry.url
                 if entry.name.rstrip("/").lower() == leaf_name.lower():
                     return Ok(child_url)
                 queue.append(_UrlNode(child_url, node.depth + 1))
@@ -271,7 +263,7 @@ class EmpiarFileDiscovery:
             if files or len(directories) != 1:
                 return Ok(url)
 
-            url = urljoin(url.rstrip("/") + "/", directories[0].name)
+            url = directories[0].url
 
         return Ok(url)
 
@@ -305,7 +297,7 @@ class EmpiarFileDiscovery:
 
         for directory in directories:
             result = await self._search_gain_in_subdir(
-                urljoin(directory_url, directory.name),
+                directory.url,
                 max_depth - 1,
             )
             if isinstance(result, Err):

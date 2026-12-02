@@ -45,7 +45,7 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
     discovered = EmpiarDatasetFiles(
         movies=[
             ListedFile(
-                name="movie%2001.tif",
+                name="movie 01.tif",
                 url="https://example.org/data/movie%2001.tif",
                 is_dir=False,
             )
