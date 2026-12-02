@@ -38,7 +38,7 @@ def parse_scipion_params(
     microscopy: MicroscopyParams,
 ) -> ScipionParams | None:
     """
-    Build parameters for the Scipion ``2D Xmipp`` workflow.
+    Build parameters for the Scipion `2D Xmipp` workflow.
 
     Unlike the legacy script, the crawler requires an orientation clue for a
     discovered gain file. Return None when rotation and flip cannot be parsed,

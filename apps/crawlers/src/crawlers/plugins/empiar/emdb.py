@@ -16,7 +16,7 @@ def parse_emdb_microscopy(data: JsonObject) -> EmdbMicroscopyMetadata | None:
     Extract spherical aberration, total image dose, and frame count from EMDB.
 
     EMDB publishes the accumulated electron dose per image/movie, not the
-    dose per frame. This function preserves that total; ``resolve_microscopy_params``
+    dose per frame. This function preserves that total; `resolve_microscopy_params`
     divides it by the best available frame count later. Return None when the
     response contains none of the three usable values.
     """
@@ -183,7 +183,7 @@ def _get_optional_float(value: object) -> float | None:
 
 
 def _get_optional_frame_count(value: object) -> int | None:
-    """Parse an EMDB frame count, including range-like values such as ``1-40``."""
+    """Parse an EMDB frame count, including range-like values such as `1-40`."""
     if value is None:
         return None
 

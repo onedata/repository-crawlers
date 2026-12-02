@@ -168,28 +168,6 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
 
         return "all"
 
-    async def _iterate_from_entries(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
-        for entry_id in ctx.config.entries:
-            yield entry_id
-
-    async def _iterate_from_file(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
-        ids_file = ctx.config.ids_file
-        if ids_file is None:
-            return
-
-        for entry_id in _read_entry_ids(ids_file):
-            yield entry_id
-
-    async def _iterate_from_range(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
-        result = await self._api_client.get_entry_ids(
-            from_id=ctx.config.from_id, to_id=ctx.config.to_id, page_size=ctx.config.page_size
-        )
-        if isinstance(result, Err):
-            raise RuntimeError(f"Failed to search EMPIAR: {result.value}")
-
-        for entry_id in result.value:
-            yield entry_id
-
     async def iterate_datasets(
         self,
         ctx: RunContext[EmpiarCrawlConfig],
@@ -233,7 +211,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         Fetch, discover, enrich, and map one EMPIAR entry.
 
         Required EMPIAR metadata and file-listing failures are propagated as
-        ``Err``. Entries without a usable movie imageset, gain, movie pattern,
+        `Err`. Entries without a usable movie imageset, gain, movie pattern,
         or gain orientation are skipped. EMDB enrichment is optional and falls
         back to legacy microscopy defaults when unavailable.
         """
@@ -272,6 +250,28 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             emdb_entries,
         )
         return Ok(dataset) if dataset is not None else None
+
+    async def _iterate_from_entries(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
+        for entry_id in ctx.config.entries:
+            yield entry_id
+
+    async def _iterate_from_file(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
+        ids_file = ctx.config.ids_file
+        if ids_file is None:
+            return
+
+        for entry_id in _read_entry_ids(ids_file):
+            yield entry_id
+
+    async def _iterate_from_range(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
+        result = await self._api_client.get_entry_ids(
+            from_id=ctx.config.from_id, to_id=ctx.config.to_id, page_size=ctx.config.page_size
+        )
+        if isinstance(result, Err):
+            raise RuntimeError(f"Failed to search EMPIAR: {result.value}")
+
+        for entry_id in result.value:
+            yield entry_id
 
     async def _fetch_optional_emdb_entries(
         self,

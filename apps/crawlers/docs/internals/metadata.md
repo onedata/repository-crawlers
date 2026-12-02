@@ -200,8 +200,8 @@ properties. The record supports:
 | Descriptions | R | `descriptions` (with `description_type`) |
 | RelatedIdentifiers | R | `related_identifiers` (with type + relation) |
 | Formats | O | `formats` |
-| Rights | O | `rights_list` (with optional URI and identifier) |
-| Version | O | `version` |
+| Rights | R | `rights_list` (with optional URI and identifier) |
+| Version | R | `version` |
 | FundingReferences | O | `funding_references` |
 
 ### Usage Pattern

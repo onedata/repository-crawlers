@@ -43,7 +43,7 @@ class MicroscopyParams:
 
 
 class ScipionParams(TypedDict):
-    """Exact template keys expected by the Scipion ``2D Xmipp`` workflow."""
+    """Exact template keys expected by the Scipion `2D Xmipp` workflow."""
 
     moviespath: str
     filepatern: str

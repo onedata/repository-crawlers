@@ -64,8 +64,8 @@ class EmpiarFileDiscovery:
         """
         Discover the movie URLs, gain URL, and movie glob for one EMPIAR entry.
 
-        Return ``Ok(None)`` when a complete workflow input set cannot be
-        identified. Directory-listing failures remain ``Err`` so temporary
+        Return `Ok(None)` when a complete workflow input set cannot be
+        identified. Directory-listing failures remain `Err` so temporary
         upstream problems are not reported as missing data.
         """
         movies_directory_result = await self.find_movies_directory(entry_id, directory_hint)
@@ -124,7 +124,7 @@ class EmpiarFileDiscovery:
             <root>/data/<directory>/
 
         The second form covers deposits whose API directory already starts
-        below ``data/``. If neither candidate exists, traverse the entry tree
+        below `data/`. If neither candidate exists, traverse the entry tree
         for the reported leaf name. Finally, refine the result because some
         deposits place the movie files one level deeper than the API reports.
         """
@@ -162,7 +162,7 @@ class EmpiarFileDiscovery:
         max_depth: int = 5,
     ) -> Result[str | None, HttpFailure]:
         """
-        Search an entry's public file tree for a directory named ``leaf_name``.
+        Search an entry's public file tree for a directory named `leaf_name`.
 
         This fallback is needed because the directory path reported by the
         EMPIAR API does not always match the published file tree. Traversal is
@@ -198,9 +198,9 @@ class EmpiarFileDiscovery:
         """
         Descend through sole child directories until files are found.
 
-        Some deposits report a container such as ``data/`` while the movies
+        Some deposits report a container such as `data/` while the movies
         are actually in its only child directory. Descent stops when files,
-        multiple child directories, or ``max_depth`` are encountered.
+        multiple child directories, or `max_depth` are encountered.
         """
         for _ in range(max_depth):
             entries_result = await self._api_client.list_dir(url)
@@ -229,11 +229,11 @@ class EmpiarFileDiscovery:
         """
         Find a gain file in the movie directory or its nearby parents.
 
-        Search at most ``max_levels_up`` parents without leaving the current
+        Search at most `max_levels_up` parents without leaving the current
         EMPIAR entry. At each level, first inspect files in that directory,
         then recursively inspect sibling directories whose names suggest gain
-        data, such as ``gainRefer/``. Return the complete gain URL rather than
-        the legacy ``(directory, filename)`` pair.
+        data, such as `gainRefer/`. Return the complete gain URL rather than
+        the legacy `(directory, filename)` pair.
         """
         if not movies_dir_url:
             return Ok(None)
@@ -287,7 +287,7 @@ class EmpiarFileDiscovery:
         Besides normal filename and extension matching, a dedicated gain
         directory containing one file and no child directories may use that
         file even when its name has no gain keyword. Recursion is limited by
-        ``max_depth``.
+        `max_depth`.
         """
         if max_depth <= 0:
             return Ok(None)
@@ -341,7 +341,7 @@ def _find_gain_candidate(
     Select a gain file from one directory without traversing children.
 
     Prefer the first gain-related filename, then one unambiguous Gatan
-    ``.dm3``/``.dm4`` file alongside movies. When ``allow_single_file`` is
+    `.dm3`/`.dm4` file alongside movies. When `allow_single_file` is
     true, also accept the only file in a directory with no child directories;
     callers enable that heuristic only inside an already gain-related tree.
     """
@@ -385,7 +385,7 @@ def _find_gain_by_extension(file_names: list[str]) -> str | None:
     Find one unambiguous Gatan-format gain file alongside movie files.
 
     This is a last resort when no filename contains a gain keyword. A single
-    ``.dm3`` or ``.dm4`` file next to movies in another supported format is
+    `.dm3` or `.dm4` file next to movies in another supported format is
     commonly the gain reference. Multiple Gatan candidates are ambiguous and
     therefore produce no match.
     """
@@ -402,8 +402,8 @@ def _guess_filepattern(file_names: list[str]) -> str | None:
     Determine the Scipion movie glob from extensions present in the directory.
 
     EMPIAR may declare a generic format such as TIFF while the actual suffix
-    is ``.tif`` rather than ``.tiff``; detectors may also produce ``.eer`` or
-    ``.mrc`` files. The most frequent supported extension is used, preserving
+    is `.tif` rather than `.tiff`; detectors may also produce `.eer` or
+    `.mrc` files. The most frequent supported extension is used, preserving
     its spelling from the listed filename.
     """
     counts: Counter[str] = Counter()

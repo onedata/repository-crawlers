@@ -59,7 +59,7 @@ def pick_movie_imageset(imagesets: object) -> JsonObject | None:
     Select the imageset most likely to contain raw movie frames.
 
     Prefer the known multiframe category spellings, then any category
-    containing ``multiframe``. If no category matches, preserve the legacy
+    containing `multiframe`. If no category matches, preserve the legacy
     behavior of returning the first valid imageset.
     """
     if not isinstance(imagesets, list):

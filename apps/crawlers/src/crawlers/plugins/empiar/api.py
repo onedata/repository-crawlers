@@ -48,8 +48,8 @@ class EmpiarApiClient:
         """
         Check a directory URL with HEAD.
 
-        A 404 response becomes ``Ok(False)``. Other HTTP and transport
-        failures remain ``Err`` so discovery does not mistake an outage for
+        A 404 response becomes `Ok(False)`. Other HTTP and transport
+        failures remain `Err` so discovery does not mistake an outage for
         a missing directory.
         """
         result = await self._http.head(url)
@@ -79,9 +79,9 @@ class EmpiarApiClient:
         Fetch every EBI Search page and return matching EMPIAR IDs in ascending order.
 
         EBI does not guarantee accession order, so all IDs are collected
-        before sorting. A page must contain both an ``entries`` list and an
-        integer ``hitCount``; malformed pages are returned as an HTTP-shaped
-        ``Err`` rather than being mistaken for the end of pagination.
+        before sorting. A page must contain both an `entries` list and an
+        integer `hitCount`; malformed pages are returned as an HTTP-shaped
+        `Err` rather than being mistaken for the end of pagination.
         """
 
         entry_ids: list[int] = []
