@@ -33,6 +33,7 @@ from crawlers.core.dataset import OnedataDataset
 from crawlers.plugins.empiar.api import EmpiarApiClient
 from crawlers.plugins.empiar.emdb import find_emdb_cross_references
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
+from crawlers.plugins.empiar.models import FileDiscoveryLimits
 from crawlers.plugins.empiar.parser import parse_empiar_entry, pick_movie_imageset
 from crawlers.ui import console
 
@@ -69,7 +70,7 @@ class EmpiarApiConfig(HttpConfig):
     )
 
 
-class EmpiarSelection(ConfigBase):
+class EmpiarSelectionConfig(ConfigBase):
     """Choose exactly one way to select EMPIAR entries."""
 
     entries: Annotated[tuple[int, ...], CliPositional] = opt(
@@ -137,7 +138,61 @@ class EmpiarSelection(ConfigBase):
             _validate_entry_id(self.to_id)
 
 
-class EmpiarCrawlConfig(EmpiarSelection, EmpiarApiConfig, CrawlConfig, kw_only=True):
+class EmpiarFtpConfig(ConfigBase):
+    """Limits for traversing the EMPIAR public file tree."""
+
+    gain_max_levels_up: int = opt(
+        2,
+        description="Maximum number of parent directories searched for gain files",
+    )
+    gain_subdir_max_depth: int = opt(
+        2,
+        description="Maximum depth searched inside gain-related directories",
+    )
+    movies_dir_bfs_max_nodes: int = opt(
+        200,
+        description="Maximum number of directories listed while locating the movie directory",
+    )
+    movies_dir_bfs_max_depth: int = opt(
+        5,
+        description="Maximum directory depth searched while locating the movie directory",
+    )
+    movies_dir_refine_max_depth: int = opt(
+        3,
+        description="Maximum single-child descent depth used to refine the movie directory",
+    )
+
+    def to_file_discovery_limits(self) -> FileDiscoveryLimits:
+        """Build the limits used by EMPIAR file discovery."""
+        return FileDiscoveryLimits(
+            gain_max_levels_up=self.gain_max_levels_up,
+            gain_subdir_max_depth=self.gain_subdir_max_depth,
+            movies_dir_bfs_max_nodes=self.movies_dir_bfs_max_nodes,
+            movies_dir_bfs_max_depth=self.movies_dir_bfs_max_depth,
+            movies_dir_refine_max_depth=self.movies_dir_refine_max_depth,
+        )
+
+    @model_validator
+    def _validate_limits(self) -> None:
+        if self.gain_max_levels_up < 0:
+            raise ValueError("--gain-max-levels-up must not be negative")
+        if self.gain_subdir_max_depth < 0:
+            raise ValueError("--gain-subdir-max-depth must not be negative")
+        if self.movies_dir_bfs_max_nodes <= 0:
+            raise ValueError("--movies-dir-bfs-max-nodes must be greater than zero")
+        if self.movies_dir_bfs_max_depth < 0:
+            raise ValueError("--movies-dir-bfs-max-depth must not be negative")
+        if self.movies_dir_refine_max_depth < 0:
+            raise ValueError("--movies-dir-refine-max-depth must not be negative")
+
+
+class EmpiarCrawlConfig(
+    EmpiarSelectionConfig,
+    EmpiarApiConfig,
+    EmpiarFtpConfig,
+    CrawlConfig,
+    kw_only=True,
+):
     """Full crawl config."""
 
     page_size: int = opt(100, description="Items per API page")
@@ -162,6 +217,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         self._file_discovery = EmpiarFileDiscovery(
             self._api_client,
             files_base_url=ctx.config.files_base_url,
+            limits=ctx.config.to_file_discovery_limits(),
         )
 
     def run_context_name(self, config: EmpiarCrawlConfig) -> str:

@@ -18,6 +18,17 @@ class ListedFile:
 
 
 @dataclass(frozen=True)
+class FileDiscoveryLimits:
+    """Limits for traversing the EMPIAR public file tree."""
+
+    gain_max_levels_up: int
+    gain_subdir_max_depth: int
+    movies_dir_bfs_max_nodes: int
+    movies_dir_bfs_max_depth: int
+    movies_dir_refine_max_depth: int
+
+
+@dataclass(frozen=True)
 class EmpiarDatasetFiles:
     """Movie URLs, gain URL, and Scipion movie glob selected for one entry."""
 

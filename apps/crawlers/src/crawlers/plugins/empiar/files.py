@@ -10,7 +10,7 @@ from fnmatch import fnmatchcase
 
 from crawlers.core import Err, HttpFailure, Ok, Result
 from crawlers.plugins.empiar.api import EmpiarApiClient
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
+from crawlers.plugins.empiar.models import EmpiarDatasetFiles, FileDiscoveryLimits, ListedFile
 from crawlers.ui import console
 
 _GAIN_KEYWORDS = (
@@ -26,11 +26,6 @@ _GAIN_KEYWORDS = (
 )
 _GAIN_EXTENSIONS = (".dm3", ".dm4")
 _MOVIE_EXTENSIONS = (".tif", ".tiff", ".mrc", ".mrcs", ".eer")
-_GAIN_MAX_LEVELS_UP = 2
-_GAIN_SUBDIR_MAX_DEPTH = 2
-_MOVIES_DIR_BFS_MAX_NODES = 200
-_MOVIES_DIR_BFS_MAX_DEPTH = 5
-_MOVIES_DIR_REFINE_MAX_DEPTH = 3
 
 
 @dataclass(frozen=True)
@@ -57,9 +52,11 @@ class EmpiarFileDiscovery:
         api_client: EmpiarApiClient,
         *,
         files_base_url: str,
+        limits: FileDiscoveryLimits,
     ) -> None:
         self._api_client = api_client
         self._files_base_url = files_base_url.rstrip("/")
+        self._limits = limits
 
     async def get_movies(
         self,
@@ -143,15 +140,16 @@ class EmpiarFileDiscovery:
             if isinstance(exists_result, Err):
                 return Err(exists_result.value)
             if exists_result.value:
-                return await self._refine_to_files_dir(candidate)
+                return await self._refine_to_files_dir(entry_id, candidate)
 
         leaf = directory_hint.rsplit("/", maxsplit=1)[-1]
-        found_result = await self._bfs_find_movies_dir(root, leaf)
+        found_result = await self._bfs_find_movies_dir(entry_id, root, leaf)
         if isinstance(found_result, Err):
             return Err(found_result.value)
-        return (
-            await self._refine_to_files_dir(found_result.value) if found_result.value else Ok(None)
-        )
+
+        if found_result.value:
+            return await self._refine_to_files_dir(entry_id, found_result.value)
+        return Ok(None)
 
     async def _find_gain_file(
         self,
@@ -175,7 +173,7 @@ class EmpiarFileDiscovery:
             url,
         }
 
-        for level in range(_GAIN_MAX_LEVELS_UP + 1):
+        for level in range(self._limits.gain_max_levels_up + 1):
             candidate = _find_gain_candidate(entries)
             if candidate:
                 return Ok(candidate)
@@ -183,15 +181,23 @@ class EmpiarFileDiscovery:
             for entry in entries:
                 if entry.is_dir and _is_gain_file(entry):
                     nested_result = await self._search_gain_in_subdir(
+                        entry_id,
                         entry.url,
-                        _GAIN_SUBDIR_MAX_DEPTH,
+                        self._limits.gain_subdir_max_depth,
                     )
                     if isinstance(nested_result, Err):
                         return Err(nested_result.value)
                     if nested_result.value:
                         return Ok(nested_result.value)
 
-            if url == root or level == _GAIN_MAX_LEVELS_UP:
+            if url == root:
+                break
+
+            if level == self._limits.gain_max_levels_up:
+                console.warning(
+                    f"EMPIAR-{entry_id}: stopped gain search after checking "
+                    f"{self._limits.gain_max_levels_up} parent levels"
+                )
                 break
 
             url = _parent_url(url)
@@ -211,6 +217,7 @@ class EmpiarFileDiscovery:
 
     async def _bfs_find_movies_dir(
         self,
+        entry_id: int,
         root_url: str,
         leaf_name: str,
     ) -> Result[str | None, HttpFailure]:
@@ -225,11 +232,17 @@ class EmpiarFileDiscovery:
         queue = deque([_UrlNode(root_url.rstrip("/") + "/", 0)])
         visited: set[str] = set()
         nodes = 0
+        depth_limit_reached = False
 
-        while queue and nodes < _MOVIES_DIR_BFS_MAX_NODES:
+        while queue and nodes < self._limits.movies_dir_bfs_max_nodes:
             node = queue.popleft()
-            if node.url in visited or node.depth > _MOVIES_DIR_BFS_MAX_DEPTH:
+            if node.url in visited:
                 continue
+
+            if node.depth > self._limits.movies_dir_bfs_max_depth:
+                depth_limit_reached = True
+                continue
+
             visited.add(node.url)
             nodes += 1
 
@@ -245,9 +258,24 @@ class EmpiarFileDiscovery:
                     return Ok(child_url)
                 queue.append(_UrlNode(child_url, node.depth + 1))
 
+        if queue:
+            console.warning(
+                f"EMPIAR-{entry_id}: stopped movie directory search after "
+                f"{self._limits.movies_dir_bfs_max_nodes} listings "
+                f"without finding {leaf_name!r}"
+            )
+        elif depth_limit_reached:
+            console.warning(
+                f"EMPIAR-{entry_id}: stopped movie directory search at depth "
+                f"{self._limits.movies_dir_bfs_max_depth} "
+                f"without finding {leaf_name!r}"
+            )
+
         return Ok(None)
 
-    async def _refine_to_files_dir(self, url: str) -> Result[_ListedDirectory, HttpFailure]:
+    async def _refine_to_files_dir(
+        self, entry_id: int, url: str
+    ) -> Result[_ListedDirectory, HttpFailure]:
         """
         Descend through sole child directories until files are found.
 
@@ -256,7 +284,8 @@ class EmpiarFileDiscovery:
         multiple child directories, or the depth limit are encountered.
         """
 
-        for _ in range(_MOVIES_DIR_REFINE_MAX_DEPTH):
+        depth = 0
+        while True:
             entries_result = await self._api_client.list_dir(url)
             if isinstance(entries_result, Err):
                 return Err(entries_result.value)
@@ -268,17 +297,19 @@ class EmpiarFileDiscovery:
             if files or len(directories) != 1:
                 return Ok(_ListedDirectory(url=url, entries=entries))
 
+            if depth == self._limits.movies_dir_refine_max_depth:
+                console.warning(
+                    f"EMPIAR-{entry_id}: stopped refining movie directory at {url} after "
+                    f"{self._limits.movies_dir_refine_max_depth} single-child descents"
+                )
+                return Ok(_ListedDirectory(url=url, entries=entries))
+
             url = directories[0].url
-
-        entries_result = await self._api_client.list_dir(url)
-        if isinstance(entries_result, Err):
-            return Err(entries_result.value)
-        entries = entries_result.value
-
-        return Ok(_ListedDirectory(url=url, entries=entries))
+            depth += 1
 
     async def _search_gain_in_subdir(
         self,
+        entry_id: int,
         directory_url: str,
         remaining_depth: int,
     ) -> Result[ListedFile | None, HttpFailure]:
@@ -291,6 +322,11 @@ class EmpiarFileDiscovery:
         the configured depth.
         """
         if remaining_depth <= 0:
+            console.warning(
+                f"EMPIAR-{entry_id}: gain search skipped {directory_url}: "
+                "maximum subdirectory depth "
+                f"{self._limits.gain_subdir_max_depth} reached"
+            )
             return Ok(None)
 
         directory_url = directory_url.rstrip("/") + "/"
@@ -307,6 +343,7 @@ class EmpiarFileDiscovery:
 
         for directory in directories:
             result = await self._search_gain_in_subdir(
+                entry_id,
                 directory.url,
                 remaining_depth - 1,
             )
