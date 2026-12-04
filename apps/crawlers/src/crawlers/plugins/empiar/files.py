@@ -10,7 +10,7 @@ from fnmatch import fnmatchcase
 
 from crawlers.core import Err, HttpFailure, Ok, Result
 from crawlers.plugins.empiar.api import EmpiarApiClient
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedDirectory, ListedFile
+from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
 from crawlers.ui import console
 
 _GAIN_KEYWORDS = (
@@ -41,6 +41,14 @@ class _UrlNode:
     depth: int
 
 
+@dataclass(frozen=True)
+class _ListedDirectory:
+    """An HTTP directory listing paired with its URL."""
+
+    url: str
+    entries: list[ListedFile]
+
+
 class EmpiarFileDiscovery:
     """Locate movie and gain files using EMPIAR directory listings."""
 
@@ -53,7 +61,7 @@ class EmpiarFileDiscovery:
         self._api_client = api_client
         self._files_base_url = files_base_url.rstrip("/")
 
-    async def get_movies(  # noqa: PLR0911
+    async def get_movies(
         self,
         entry_id: int,
         directory_hint: str,
@@ -65,7 +73,7 @@ class EmpiarFileDiscovery:
         identified. Directory-listing failures remain `Err` so temporary
         upstream problems are not reported as missing data.
         """
-        movies_directory_result = await self.find_movies_directory(entry_id, directory_hint)
+        movies_directory_result = await self._find_movies_directory(entry_id, directory_hint)
         if isinstance(movies_directory_result, Err):
             return Err(movies_directory_result.value)
 
@@ -76,7 +84,7 @@ class EmpiarFileDiscovery:
             )
             return Ok(None)
 
-        gain_file_result = await self.find_gain_file(entry_id, movies_directory)
+        gain_file_result = await self._find_gain_file(entry_id, movies_directory)
         if isinstance(gain_file_result, Err):
             return Err(gain_file_result.value)
 
@@ -102,11 +110,11 @@ class EmpiarFileDiscovery:
             )
         )
 
-    async def find_movies_directory(
+    async def _find_movies_directory(
         self,
         entry_id: int,
         directory_hint: str,
-    ) -> Result[ListedDirectory | None, HttpFailure]:
+    ) -> Result[_ListedDirectory | None, HttpFailure]:
         """
         Locate and list the actual public movie directory.
 
@@ -145,10 +153,10 @@ class EmpiarFileDiscovery:
             await self._refine_to_files_dir(found_result.value) if found_result.value else Ok(None)
         )
 
-    async def find_gain_file(
+    async def _find_gain_file(
         self,
         entry_id: int,
-        movies_dir: ListedDirectory,
+        movies_dir: _ListedDirectory,
     ) -> Result[ListedFile | None, HttpFailure]:
         """
         Find a gain file in the movie directory or its nearby parents.
@@ -239,7 +247,7 @@ class EmpiarFileDiscovery:
 
         return Ok(None)
 
-    async def _refine_to_files_dir(self, url: str) -> Result[ListedDirectory, HttpFailure]:
+    async def _refine_to_files_dir(self, url: str) -> Result[_ListedDirectory, HttpFailure]:
         """
         Descend through sole child directories until files are found.
 
@@ -258,7 +266,7 @@ class EmpiarFileDiscovery:
             directories = [entry for entry in entries if entry.is_dir]
 
             if files or len(directories) != 1:
-                return Ok(ListedDirectory(url=url, entries=entries))
+                return Ok(_ListedDirectory(url=url, entries=entries))
 
             url = directories[0].url
 
@@ -267,7 +275,7 @@ class EmpiarFileDiscovery:
             return Err(entries_result.value)
         entries = entries_result.value
 
-        return Ok(ListedDirectory(url=url, entries=entries))
+        return Ok(_ListedDirectory(url=url, entries=entries))
 
     async def _search_gain_in_subdir(
         self,
