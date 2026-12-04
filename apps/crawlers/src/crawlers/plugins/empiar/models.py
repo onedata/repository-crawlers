@@ -18,6 +18,14 @@ class ListedFile:
 
 
 @dataclass(frozen=True)
+class ListedDirectory:
+    """An HTTP directory listing paired with its URL."""
+
+    url: str
+    entries: list[ListedFile]
+
+
+@dataclass(frozen=True)
 class EmpiarDatasetFiles:
     """Movie URLs, gain URL, and Scipion movie glob selected for one entry."""
 

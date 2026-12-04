@@ -10,7 +10,7 @@ from fnmatch import fnmatchcase
 
 from crawlers.core import Err, HttpFailure, Ok, Result
 from crawlers.plugins.empiar.api import EmpiarApiClient
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
+from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedDirectory, ListedFile
 from crawlers.ui import console
 
 _GAIN_KEYWORDS = (
@@ -26,6 +26,11 @@ _GAIN_KEYWORDS = (
 )
 _GAIN_EXTENSIONS = (".dm3", ".dm4")
 _MOVIE_EXTENSIONS = (".tif", ".tiff", ".mrc", ".mrcs", ".eer")
+_GAIN_MAX_LEVELS_UP = 2
+_GAIN_SUBDIR_MAX_DEPTH = 2
+_MOVIES_DIR_BFS_MAX_NODES = 200
+_MOVIES_DIR_BFS_MAX_DEPTH = 5
+_MOVIES_DIR_REFINE_MAX_DEPTH = 3
 
 
 @dataclass(frozen=True)
@@ -77,18 +82,14 @@ class EmpiarFileDiscovery:
 
         gain_file = gain_file_result.value
         if not gain_file:
-            console.debug(f"EMPIAR-{entry_id}: gain file not found near {movies_directory}")
+            console.debug(f"EMPIAR-{entry_id}: gain file not found near {movies_directory.url}")
             return Ok(None)
 
-        entries_result = await self._api_client.list_dir(movies_directory)
-        if isinstance(entries_result, Err):
-            return Err(entries_result.value)
-
-        entries = entries_result.value
+        entries = movies_directory.entries
         file_pattern = _guess_filepattern(entries, gain_file)
         if not file_pattern:
             console.debug(
-                f"EMPIAR-{entry_id}: no supported movie files found in {movies_directory}"
+                f"EMPIAR-{entry_id}: no supported movie files found in {movies_directory.url}"
             )
             return Ok(None)
 
@@ -105,9 +106,9 @@ class EmpiarFileDiscovery:
         self,
         entry_id: int,
         directory_hint: str,
-    ) -> Result[str | None, HttpFailure]:
+    ) -> Result[ListedDirectory | None, HttpFailure]:
         """
-        Locate the actual public-file URL of the movie directory.
+        Locate and list the actual public movie directory.
 
         First try the two layouts observed in EMPIAR::
 
@@ -147,37 +148,26 @@ class EmpiarFileDiscovery:
     async def find_gain_file(
         self,
         entry_id: int,
-        movies_dir_url: str,
-        *,
-        max_levels_up: int = 2,
-        max_subdir_depth: int = 2,
+        movies_dir: ListedDirectory,
     ) -> Result[ListedFile | None, HttpFailure]:
         """
         Find a gain file in the movie directory or its nearby parents.
 
-        Search at most `max_levels_up` parents without leaving the current
+        Search nearby parents without leaving the current
         EMPIAR entry. At each level, first inspect files in that directory,
         then recursively inspect sibling directories whose names suggest gain
         data, such as `gainRefer/`. Return the complete gain URL rather than
         the legacy `(directory, filename)` pair.
         """
-        if not movies_dir_url:
-            return Ok(None)
 
         root = f"{self._files_base_url}/{entry_id}/"
-        url = movies_dir_url.rstrip("/") + "/"
-        visited: set[str] = set()
+        url = movies_dir.url.rstrip("/") + "/"
+        entries = movies_dir.entries
+        visited = {
+            url,
+        }
 
-        for _ in range(max_levels_up + 1):
-            if url in visited:
-                break
-            visited.add(url)
-
-            entries_result = await self._api_client.list_dir(url)
-            if isinstance(entries_result, Err):
-                return Err(entries_result.value)
-
-            entries = entries_result.value
+        for level in range(_GAIN_MAX_LEVELS_UP + 1):
             candidate = _find_gain_candidate(entries)
             if candidate:
                 return Ok(candidate)
@@ -186,19 +176,28 @@ class EmpiarFileDiscovery:
                 if entry.is_dir and _is_gain_file(entry):
                     nested_result = await self._search_gain_in_subdir(
                         entry.url,
-                        max_subdir_depth,
+                        _GAIN_SUBDIR_MAX_DEPTH,
                     )
                     if isinstance(nested_result, Err):
                         return Err(nested_result.value)
                     if nested_result.value:
                         return Ok(nested_result.value)
 
-            if url == root:
+            if url == root or level == _GAIN_MAX_LEVELS_UP:
                 break
-            parent = _parent_url(url)
-            if not parent.startswith(root):
+
+            url = _parent_url(url)
+            if not url.startswith(root):
                 break
-            url = parent
+
+            if url in visited:
+                break
+            visited.add(url)
+
+            entries_result = await self._api_client.list_dir(url)
+            if isinstance(entries_result, Err):
+                return Err(entries_result.value)
+            entries = entries_result.value
 
         return Ok(None)
 
@@ -206,9 +205,6 @@ class EmpiarFileDiscovery:
         self,
         root_url: str,
         leaf_name: str,
-        *,
-        max_nodes: int = 200,
-        max_depth: int = 5,
     ) -> Result[str | None, HttpFailure]:
         """
         Search an entry's public file tree for a directory named `leaf_name`.
@@ -222,9 +218,9 @@ class EmpiarFileDiscovery:
         visited: set[str] = set()
         nodes = 0
 
-        while queue and nodes < max_nodes:
+        while queue and nodes < _MOVIES_DIR_BFS_MAX_NODES:
             node = queue.popleft()
-            if node.url in visited or node.depth > max_depth:
+            if node.url in visited or node.depth > _MOVIES_DIR_BFS_MAX_DEPTH:
                 continue
             visited.add(node.url)
             nodes += 1
@@ -243,15 +239,16 @@ class EmpiarFileDiscovery:
 
         return Ok(None)
 
-    async def _refine_to_files_dir(self, url: str, max_depth: int = 3) -> Result[str, HttpFailure]:
+    async def _refine_to_files_dir(self, url: str) -> Result[ListedDirectory, HttpFailure]:
         """
         Descend through sole child directories until files are found.
 
         Some deposits report a container such as `data/` while the movies
         are actually in its only child directory. Descent stops when files,
-        multiple child directories, or `max_depth` are encountered.
+        multiple child directories, or the depth limit are encountered.
         """
-        for _ in range(max_depth):
+
+        for _ in range(_MOVIES_DIR_REFINE_MAX_DEPTH):
             entries_result = await self._api_client.list_dir(url)
             if isinstance(entries_result, Err):
                 return Err(entries_result.value)
@@ -261,16 +258,21 @@ class EmpiarFileDiscovery:
             directories = [entry for entry in entries if entry.is_dir]
 
             if files or len(directories) != 1:
-                return Ok(url)
+                return Ok(ListedDirectory(url=url, entries=entries))
 
             url = directories[0].url
 
-        return Ok(url)
+        entries_result = await self._api_client.list_dir(url)
+        if isinstance(entries_result, Err):
+            return Err(entries_result.value)
+        entries = entries_result.value
+
+        return Ok(ListedDirectory(url=url, entries=entries))
 
     async def _search_gain_in_subdir(
         self,
         directory_url: str,
-        max_depth: int,
+        remaining_depth: int,
     ) -> Result[ListedFile | None, HttpFailure]:
         """
         Search recursively inside a directory already identified as gain-related.
@@ -278,9 +280,9 @@ class EmpiarFileDiscovery:
         Besides normal filename and extension matching, a dedicated gain
         directory containing one file and no child directories may use that
         file even when its name has no gain keyword. Recursion is limited by
-        `max_depth`.
+        the configured depth.
         """
-        if max_depth <= 0:
+        if remaining_depth <= 0:
             return Ok(None)
 
         directory_url = directory_url.rstrip("/") + "/"
@@ -298,7 +300,7 @@ class EmpiarFileDiscovery:
         for directory in directories:
             result = await self._search_gain_in_subdir(
                 directory.url,
-                max_depth - 1,
+                remaining_depth - 1,
             )
             if isinstance(result, Err):
                 return Err(result.value)

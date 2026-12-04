@@ -43,7 +43,7 @@ class EmpiarApiClient:
 
     async def get_entry(self, entry_id: int) -> Result[JsonObject, HttpFailure]:
         """Fetch and unwrap one accession-keyed EMPIAR metadata record."""
-        result = await self._http.get_json_object(f"/entry/{entry_id}")
+        result = await self._http.get_json_object(f"/entry/{entry_id}/")
         return result.map(lambda data: _extract_entry(data, entry_id))
 
     async def dir_exists(self, url: str) -> Result[bool, HttpFailure]:
