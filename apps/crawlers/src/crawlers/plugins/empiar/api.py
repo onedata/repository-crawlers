@@ -5,10 +5,10 @@ __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
 __license__ = "This software is released under the MIT license cited in LICENSE.txt"
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http import HTTPStatus
 from pathlib import PurePosixPath
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import unquote, urlencode, urljoin, urlparse
 
 from crawlers.core import (
     Err,
@@ -91,18 +91,18 @@ class EmpiarApiClient:
         start = 0
 
         while True:
-            result = await self._http.get_json_object(
-                self._search_base_url,
-                params={
-                    "query": query,
-                    "size": page_size,
-                    "start": start,
-                    "format": "json",
-                },
-            )
+            params: dict[str, str | int] = {
+                "query": query,
+                "size": page_size,
+                "start": start,
+                "format": "json",
+            }
+            request_url = _with_query_params(self._search_base_url, params)
+
+            result = await self._http.get_json_object(self._search_base_url, params=params)
 
             if isinstance(result, Err):
-                return Err(result.value)
+                return Err(replace(result.value, url=request_url))
 
             page = _parse_search_page(result.value)
             if page is None:
@@ -110,7 +110,7 @@ class EmpiarApiClient:
                     ResponseFailure(
                         status=HTTPStatus.OK,
                         method="GET",
-                        url=self._search_base_url,
+                        url=request_url,
                         body="expected 'entries' list and integer 'hitCount'",
                     )
                 )
@@ -126,6 +126,15 @@ class EmpiarApiClient:
     async def get_emdb_entry(self, cross_reference: str) -> Result[JsonObject, HttpFailure]:
         """Fetch a raw EMDB entry; scientific field extraction happens in the parser."""
         return await self._http.get_json_object(f"{self._emdb_base_url}/{cross_reference}")
+
+
+def _with_query_params(url: str, params: dict[str, str | int]) -> str:
+    """Append query parameters to a URL."""
+    parsed_url = urlparse(url)
+    encoded_params = urlencode(params)
+    return parsed_url._replace(
+        query="&".join(part for part in (parsed_url.query, encoded_params) if part),
+    ).geturl()
 
 
 def _extract_entry(data: JsonObject, entry_id: int) -> JsonObject:

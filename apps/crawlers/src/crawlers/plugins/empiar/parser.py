@@ -152,6 +152,14 @@ def _build_datacite_record(
     identifier = entry_doi or f"https://www.ebi.ac.uk/empiar/{accession}"
     identifier_type = IdentifierType.DOI if entry_doi else IdentifierType.URL
 
+    entry_identifier = RelatedIdentifier(
+        value=identifier,
+        identifier_type=RelatedIdentifierType.DOI if entry_doi else RelatedIdentifierType.URL,
+        relation_type=RelationType.IS_SUPPLEMENT_TO,
+    )
+    related_identifiers = _build_related_identifiers(entry)
+    related_identifiers.append(entry_identifier)
+
     return DataCiteRecord(
         identifier=identifier,
         identifier_type=identifier_type,
@@ -166,7 +174,7 @@ def _build_datacite_record(
         dates=_build_dates(entry),
         language=_build_language(entry),
         descriptions=_build_descriptions(entry_id, imageset, scipion_params),
-        related_identifiers=_build_related_identifiers(entry),
+        related_identifiers=related_identifiers,
         formats=_build_formats(imageset),
         rights_list=[_CC0_RIGHTS],
         funding_references=_build_funding_references(entry),

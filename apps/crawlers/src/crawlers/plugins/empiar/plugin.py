@@ -197,6 +197,11 @@ class EmpiarCrawlConfig(
 
     page_size: int = opt(100, description="Items per API page")
 
+    @model_validator
+    def _validate_page_size(self) -> None:
+        if self.page_size <= 0:
+            raise ValueError("--page-size must be greater than zero")
+
 
 class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
     """Crawler for EMPIAR Cryo-EM datasets."""
@@ -347,7 +352,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             from_id=ctx.config.from_id, to_id=ctx.config.to_id, page_size=ctx.config.page_size
         )
         if isinstance(result, Err):
-            raise RuntimeError(f"Failed to search EMPIAR: {result.value}")
+            raise RuntimeError(f"Failed to search EMPIAR: {result.value.to_json()}")
 
         for entry_id in result.value:
             yield entry_id
