@@ -99,7 +99,7 @@ def find_emdb_cross_references(entry: JsonObject) -> list[str]:
 
 
 def find_emdb_cross_reference(entry: JsonObject) -> str | None:
-    """Return the first EMD reference, matching the original harvester."""
+    """Return the first EMD reference, matching the reference workflow behavior."""
     references = find_emdb_cross_references(entry)
     return references[0] if references else None
 
@@ -111,10 +111,11 @@ def resolve_microscopy_params(
     """
     Resolve Scipion spherical aberration and per-frame dose.
 
-    Start with the legacy defaults of 2.7 mm and 1.0 e/A^2 per frame. Prefer
-    EMDB spherical aberration when present. For dose, divide EMDB's total
-    accumulated image dose by the EMPIAR imageset frame count, falling back
-    to the EMDB frame count, and round the result to four decimal places.
+    Start with the CryoEM Spain workflow defaults of 2.7 mm and 1.0 e/A^2 per
+    frame. Prefer EMDB spherical aberration when present. For dose, divide
+    EMDB's total accumulated image dose by the EMPIAR imageset frame count,
+    falling back to the EMDB frame count, and round the result to four decimal
+    places.
     """
     spherical_aberration = _DEFAULT_SPHERICAL_ABERRATION
     dose_per_frame = _DEFAULT_DOSE_PER_FRAME

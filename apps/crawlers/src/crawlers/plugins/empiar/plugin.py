@@ -293,8 +293,8 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         Required EMPIAR metadata, file-listing failures, and non-404 failures
         of the first EMDB reference are propagated as `Err`. Entries without a
         usable movie imageset, gain, movie pattern, or gain orientation are
-        skipped. A missing first EMDB reference falls back to legacy microscopy
-        defaults; failures of later references are ignored.
+        skipped. A missing first EMDB reference falls back to the reference
+        workflow's microscopy defaults; failures of later references are ignored.
         """
         entry_result = await self._api_client.get_entry(entry_id)
         if isinstance(entry_result, Err):
@@ -340,7 +340,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             discovered,
             emdb_entries,
         )
-        return Ok(dataset) if dataset is not None else None
+        return Ok(dataset)
 
     async def _iterate_from_entries(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
         for entry_id in ctx.config.entries:

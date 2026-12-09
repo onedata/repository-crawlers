@@ -58,8 +58,8 @@ def pick_movie_imageset(imagesets: object) -> JsonObject | None:
     Select the imageset most likely to contain raw movie frames.
 
     Prefer the known multiframe category spellings, then any category
-    containing `multiframe`. If no category matches, preserve the legacy
-    behavior of returning the first valid imageset.
+    containing `multiframe`. If no category matches, return the first valid
+    imageset, matching the reference workflow behavior.
     """
     if not isinstance(imagesets, list):
         return None
@@ -84,13 +84,12 @@ def parse_empiar_entry(  # noqa: PLR0913 — maps six independently resolved inp
     imageset: JsonObject,
     discovered: EmpiarDatasetFiles,
     emdb_entries: dict[str, JsonObject],
-) -> OnedataDataset | None:
+) -> OnedataDataset:
     """
     Map a resolved EMPIAR entry and its discovered files into an Onedata dataset.
 
     The DataCite technical descriptions include the selected imageset details
-    and serialized Scipion workflow parameters. Return None when those workflow
-    parameters cannot be constructed safely.
+    and serialized Scipion workflow parameters.
     """
     technical_reference = find_emdb_cross_reference(entry)
     technical_emdb_entry = (
@@ -112,8 +111,6 @@ def parse_empiar_entry(  # noqa: PLR0913 — maps six independently resolved inp
     scipion_params = parse_scipion_params(
         entry_id, gain_params, sampling_rate, discovered, microscopy
     )
-    if scipion_params is None:
-        return None
 
     accession = f"EMPIAR-{entry_id}"
     title = _as_text(entry.get("title"))

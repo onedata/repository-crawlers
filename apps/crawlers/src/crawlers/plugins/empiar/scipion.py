@@ -15,6 +15,9 @@ from crawlers.plugins.empiar.models import (
 )
 
 _DEGREES_TO_ROTATION_CODE = {0: 0, 90: 1, 180: 2, 270: 3}
+# EMPIAR and EMDB do not publish amplitude contrast; use the reference workflow default.
+_DEFAULT_AMPLITUDE_CONTRAST = 0.1
+_DEFAULT_SAMPLING_RATE = 1.0
 
 # MotionCor2/3 gain rotation code: 0/1/2/3 = 0/90/180/270 degrees.
 _GAIN_ROTATION_PATTERN = re.compile(
@@ -31,15 +34,8 @@ def parse_scipion_params(
     sampling_rate: float,
     discovered: EmpiarDatasetFiles,
     microscopy: MicroscopyParams,
-) -> ScipionParams | None:
-    """
-    Build parameters for the Scipion `2D Xmipp` workflow.
-
-    Unlike the legacy script, the crawler requires an orientation clue for a
-    discovered gain file. Return None when rotation and flip cannot be parsed,
-    allowing the plugin to skip an input that would otherwise fail silently
-    during MotionCor2/3 correction.
-    """
+) -> ScipionParams:
+    """Build parameters for the Scipion `2D Xmipp` workflow."""
 
     destination_dir = f"EMPIAR-{entry_id}"
     dataset_path = f"./{destination_dir}"
@@ -53,7 +49,7 @@ def parse_scipion_params(
         moviespath=moviespath,
         filepatern=discovered.pattern,
         sa=microscopy.spherical_aberration,
-        ac=0.1,
+        ac=_DEFAULT_AMPLITUDE_CONTRAST,
         sr=sampling_rate,
         dose=microscopy.dose_per_frame,
         gain=gain,
@@ -63,12 +59,12 @@ def parse_scipion_params(
 
 
 def parse_sampling_rate(imageset: JsonObject) -> float:
-    """Read pixel width or height as A/px, falling back to the legacy value 1.0."""
+    """Read pixel size as A/px, falling back to the CryoEM Spain workflow default."""
     for field_name in ("pixel_width", "pixel_height"):
         sampling_rate = _get_optional_float(imageset.get(field_name))
         if sampling_rate is not None:
             return sampling_rate
-    return 1.0
+    return _DEFAULT_SAMPLING_RATE
 
 
 def parse_gain_orientation(imageset: JsonObject) -> GainParams | None:

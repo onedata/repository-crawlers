@@ -163,7 +163,7 @@ class EmpiarFileDiscovery:
         EMPIAR entry. At each level, first inspect files in that directory,
         then recursively inspect sibling directories whose names suggest gain
         data, such as `gainRefer/`. Return the complete gain URL rather than
-        the legacy `(directory, filename)` pair.
+        the reference script's `(directory, filename)` pair.
         """
 
         root = f"{self._files_base_url}/{entry_id}/"
