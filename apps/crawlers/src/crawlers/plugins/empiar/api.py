@@ -44,7 +44,21 @@ class EmpiarApiClient:
     async def get_entry(self, entry_id: int) -> Result[JsonObject, HttpFailure]:
         """Fetch and unwrap one accession-keyed EMPIAR metadata record."""
         result = await self._http.get_json_object(f"/entry/{entry_id}/")
-        return result.map(lambda data: _extract_entry(data, entry_id))
+        if isinstance(result, Err):
+            return result
+
+        entry = result.value.get(f"EMPIAR-{entry_id}")
+        if not isinstance(entry, dict):
+            return Err(
+                ResponseFailure(
+                    status=HTTPStatus.OK,
+                    method="GET",
+                    url=f"/entry/{entry_id}/",
+                    body=f"expected object under key 'EMPIAR-{entry_id}'",
+                )
+            )
+
+        return Ok(entry)
 
     async def dir_exists(self, url: str) -> Result[bool, HttpFailure]:
         """
@@ -135,12 +149,6 @@ def _with_query_params(url: str, params: dict[str, str | int]) -> str:
     return parsed_url._replace(
         query="&".join(part for part in (parsed_url.query, encoded_params) if part),
     ).geturl()
-
-
-def _extract_entry(data: JsonObject, entry_id: int) -> JsonObject:
-    """Extract the requested accession from the EMPIAR API's keyed wrapper."""
-    entry = data.get(f"EMPIAR-{entry_id}")
-    return entry if isinstance(entry, dict) else {}
 
 
 def _decoded_filename_from_url(url: str) -> str:
