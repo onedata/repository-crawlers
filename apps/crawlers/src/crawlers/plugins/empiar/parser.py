@@ -50,6 +50,7 @@ _CC0_RIGHTS = Rights(
     identifier="CC0-1.0",
 )
 _YEAR_LENGTH = 4
+# DataCite requires publicationYear; use an explicit unknown sentinel when EMPIAR has no date.
 _UNKNOWN_PUBLICATION_YEAR = 9999
 
 
@@ -302,15 +303,14 @@ def _build_investigator_name(investigator: JsonObject) -> str:
     middle_name = _as_text(investigator.get("middle_name"))
     last_name = _as_text(investigator.get("last_name"))
 
-    name_parts: list[str] = []
-    if first_name:
-        name_parts.append(first_name)
-    if middle_name:
-        name_parts.append(middle_name)
-    if last_name:
-        name_parts.append(last_name)
+    given_names = " ".join(
+        part for part in (first_name, middle_name) if part
+    )
 
-    return " ".join(name_parts)
+    if last_name and given_names:
+        return f"{last_name}, {given_names}"
+
+    return last_name or given_names
 
 
 def _build_name_identifiers(person: JsonObject) -> list[NameIdentifier]:
@@ -435,7 +435,14 @@ def _build_language(entry: JsonObject) -> str | None:
 def _build_descriptions(
     entry_id: int, imageset: JsonObject, scipion_params: ScipionParams
 ) -> list[Description]:
-    """Build abstract and technical descriptions from the selected imageset."""
+    """
+    Build public descriptions for the selected imageset.
+
+    The final TechnicalInfo description contains the Scipion parameter object
+    produced by the CryoEM Spain reference script's JSON mode. It is published
+    so workflow operators can inspect or copy the parameters; no repository
+    component consumes it programmatically.
+    """
     descriptions: list[Description] = []
     name = _as_text(imageset.get("name"))
     if name:
@@ -565,6 +572,7 @@ def _normalize_orcid(value: object) -> str:
 
 
 def _parse_publication_year(entry: JsonObject) -> int:
+    """Return the first source year, or the required DataCite unknown-year sentinel."""
     for key in ("release_date", "deposition_date", "update_date"):
         value = _as_text(entry.get(key))
         year = value[:_YEAR_LENGTH]

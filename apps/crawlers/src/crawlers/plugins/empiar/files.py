@@ -7,6 +7,7 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 from collections import Counter, deque
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+from urllib.parse import quote, unquote
 
 from crawlers.core import Err, HttpFailure, Ok, Result
 from crawlers.plugins.empiar.api import EmpiarApiClient
@@ -130,9 +131,10 @@ class EmpiarFileDiscovery:
 
         root = f"{self._files_base_url}/{entry_id}"
         directory_hint = directory_hint.strip("/")
+        encoded_directory_hint = _encode_directory_hint(directory_hint)
         candidates = (
-            f"{root}/{directory_hint}/",
-            f"{root}/data/{directory_hint}/",
+            f"{root}/{encoded_directory_hint}/",
+            f"{root}/data/{encoded_directory_hint}/",
         )
 
         for candidate in candidates:
@@ -142,7 +144,7 @@ class EmpiarFileDiscovery:
             if exists_result.value:
                 return await self._refine_to_files_dir(entry_id, candidate)
 
-        leaf = directory_hint.rsplit("/", maxsplit=1)[-1]
+        leaf = unquote(directory_hint.rsplit("/", maxsplit=1)[-1])
         found_result = await self._bfs_find_movies_dir(entry_id, root, leaf)
         if isinstance(found_result, Err):
             return Err(found_result.value)
@@ -405,6 +407,11 @@ def _parent_url(url: str) -> str:
     """Return the URL prefix ending at the parent directory slash."""
     trimmed = url.rstrip("/")
     return trimmed[: trimmed.rfind("/") + 1]
+
+
+def _encode_directory_hint(directory_hint: str) -> str:
+    """Percent-encode each path segment without double-encoding API hints."""
+    return "/".join(quote(unquote(segment), safe="") for segment in directory_hint.split("/"))
 
 
 def _is_gain_file(file: ListedFile) -> bool:

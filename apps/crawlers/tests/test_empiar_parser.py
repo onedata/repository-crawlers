@@ -85,6 +85,14 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
     assert "<affiliation>Example Laboratory</affiliation>" in parsed.metadata_xml
     assert 'contributorType="ProjectLeader"' in parsed.metadata_xml
     assert 'contributorType="ContactPerson"' in parsed.metadata_xml
+    assert (
+        '<contributorName nameType="Personal">Lovelace, Ada</contributorName>'
+        in parsed.metadata_xml
+    )
+    assert (
+        '<contributorName nameType="Personal">Hopper, Grace</contributorName>'
+        in parsed.metadata_xml
+    )
     assert "<language>en</language>" in parsed.metadata_xml
     assert "<format>MRC</format>" in parsed.metadata_xml
     assert "<format>TIFF</format>" in parsed.metadata_xml
