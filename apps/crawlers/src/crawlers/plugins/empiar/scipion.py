@@ -5,11 +5,14 @@ __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
 __license__ = "This software is released under the MIT license cited in LICENSE.txt"
 
 import re
-from dataclasses import dataclass
 
 from crawlers.core import JsonObject
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, MicroscopyParams, ScipionParams
-from crawlers.ui import console
+from crawlers.plugins.empiar.models import (
+    EmpiarDatasetFiles,
+    GainParams,
+    MicroscopyParams,
+    ScipionParams,
+)
 
 _DEGREES_TO_ROTATION_CODE = {0: 0, 90: 1, 180: 2, 270: 3}
 
@@ -22,17 +25,10 @@ _GAIN_FLIP_UPSIDE_PATTERN = re.compile(r"flip\s+upside\s+down", re.IGNORECASE)
 _GAIN_FLIP_LEFTRIGHT_PATTERN = re.compile(r"flip\s+left\s*-?\s*right", re.IGNORECASE)
 
 
-@dataclass(frozen=True)
-class _GainParams:
-    """MotionCor2/3 orientation codes for a gain file."""
-
-    rotation: int
-    flip: int
-
-
 def parse_scipion_params(
     entry_id: int,
-    imageset: JsonObject,
+    gain_params: GainParams,
+    sampling_rate: float,
     discovered: EmpiarDatasetFiles,
     microscopy: MicroscopyParams,
 ) -> ScipionParams | None:
@@ -44,13 +40,6 @@ def parse_scipion_params(
     allowing the plugin to skip an input that would otherwise fail silently
     during MotionCor2/3 correction.
     """
-    gain_params = _parse_gain_orientation(imageset)
-
-    if gain_params is None:
-        console.debug(f"Skipping EMPIAR-{entry_id}: gain orientation not found")
-        return None
-
-    sampling_rate = _parse_sampling_rate(imageset)
 
     destination_dir = f"EMPIAR-{entry_id}"
     dataset_path = f"./{destination_dir}"
@@ -73,7 +62,7 @@ def parse_scipion_params(
     )
 
 
-def _parse_sampling_rate(imageset: JsonObject) -> float:
+def parse_sampling_rate(imageset: JsonObject) -> float:
     """Read pixel width or height as A/px, falling back to the legacy value 1.0."""
     for field_name in ("pixel_width", "pixel_height"):
         sampling_rate = _get_optional_float(imageset.get(field_name))
@@ -82,7 +71,7 @@ def _parse_sampling_rate(imageset: JsonObject) -> float:
     return 1.0
 
 
-def _parse_gain_orientation(imageset: JsonObject) -> _GainParams | None:
+def parse_gain_orientation(imageset: JsonObject) -> GainParams | None:
     """
     Many EMPIAR depositors indicate in 'details' how to rotate or flip the
     gain to match the movies' orientation (e.g. EMPIAR-10305: "TIFF files
@@ -106,7 +95,7 @@ def _parse_gain_orientation(imageset: JsonObject) -> _GainParams | None:
         flip_code = 0
         if orientation_match.group("flip") is not None:
             flip_code = int(orientation_match.group("flip"))
-        return _GainParams(rotation_code, flip_code)
+        return GainParams(rotation_code, flip_code)
 
     rotation: int | None = None
     degrees_match = _GAIN_DEGREES_PATTERN.search(details)
@@ -122,7 +111,7 @@ def _parse_gain_orientation(imageset: JsonObject) -> _GainParams | None:
     if rotation is None and flip is None:
         return None
 
-    return _GainParams(rotation or 0, flip or 0)
+    return GainParams(rotation or 0, flip or 0)
 
 
 def _get_optional_float(value: object) -> float | None:

@@ -54,6 +54,14 @@ class MicroscopyParams:
     dose_per_frame: float
 
 
+@dataclass(frozen=True)
+class GainParams:
+    """MotionCor2/3 orientation codes for a gain file."""
+
+    rotation: int
+    flip: int
+
+
 class ScipionParams(TypedDict):
     """Exact template keys expected by the Scipion `2D Xmipp` workflow."""
 

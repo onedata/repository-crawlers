@@ -2,6 +2,7 @@
 
 from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
 from crawlers.plugins.empiar.parser import parse_empiar_entry
+from crawlers.plugins.empiar.scipion import parse_gain_orientation
 
 
 def test_parse_empiar_entry_returns_parsed_record() -> None:
@@ -57,10 +58,13 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
         ),
         pattern="*.tif",
     )
+    gain_params = parse_gain_orientation(imageset)
+    assert gain_params is not None
 
     parsed = parse_empiar_entry(
         10305,
         entry,
+        gain_params,
         imageset,
         discovered,
         {},
@@ -86,27 +90,7 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
     assert "<awardNumber>ABC-123</awardNumber>" in parsed.metadata_xml
 
 
-def test_parse_empiar_entry_skips_record_without_gain_orientation() -> None:
-    parsed = parse_empiar_entry(
-        10001,
-        {"title": "Entry without orientation", "release_date": "2018-01-02"},
-        {"details": "Raw frames without gain correction."},
-        EmpiarDatasetFiles(
-            movies=[
-                ListedFile(
-                    name="movie.mrc",
-                    url="https://example.org/movie.mrc",
-                    is_dir=False,
-                )
-            ],
-            gain=ListedFile(
-                name="gain.dm4",
-                url="https://example.org/gain.dm4",
-                is_dir=False,
-            ),
-            pattern="*.mrc",
-        ),
-        {},
-    )
+def test_parse_gain_orientation_returns_none_without_orientation() -> None:
+    imageset = {"details": "Raw frames without gain correction."}
 
-    assert parsed is None
+    assert parse_gain_orientation(imageset) is None

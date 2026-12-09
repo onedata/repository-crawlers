@@ -35,6 +35,7 @@ from crawlers.plugins.empiar.emdb import find_emdb_cross_references
 from crawlers.plugins.empiar.files import EmpiarFileDiscovery
 from crawlers.plugins.empiar.models import FileDiscoveryLimits
 from crawlers.plugins.empiar.parser import parse_empiar_entry, pick_movie_imageset
+from crawlers.plugins.empiar.scipion import parse_gain_orientation
 from crawlers.ui import console
 
 _MIN_EMPIAR_ID = 10_000
@@ -309,6 +310,11 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         if selected_imageset is None:
             return None
 
+        gain_params = parse_gain_orientation(selected_imageset.metadata)
+        if gain_params is None:
+            console.debug(f"Skipping EMPIAR-{entry_id}: gain orientation not recognized")
+            return None
+
         discovered_result = await self._file_discovery.get_movies(
             entry_id,
             selected_imageset.directory_hint,
@@ -329,6 +335,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         dataset = parse_empiar_entry(
             entry_id,
             entry,
+            gain_params,
             selected_imageset.metadata,
             discovered,
             emdb_entries,

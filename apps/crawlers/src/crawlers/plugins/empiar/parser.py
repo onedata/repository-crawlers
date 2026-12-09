@@ -32,8 +32,8 @@ from crawlers.plugins.empiar.emdb import (
     parse_emdb_subjects,
     resolve_microscopy_params,
 )
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ScipionParams
-from crawlers.plugins.empiar.scipion import parse_scipion_params
+from crawlers.plugins.empiar.models import EmpiarDatasetFiles, GainParams, ScipionParams
+from crawlers.plugins.empiar.scipion import parse_sampling_rate, parse_scipion_params
 
 _MOVIE_CATEGORY_PRIORITY = (
     "micrographs - multiframe",
@@ -77,9 +77,10 @@ def pick_movie_imageset(imagesets: object) -> JsonObject | None:
     return candidates[0] if candidates else None
 
 
-def parse_empiar_entry(
+def parse_empiar_entry(  # noqa: PLR0913 — maps six independently resolved inputs
     entry_id: int,
     entry: JsonObject,
+    gain_params: GainParams,
     imageset: JsonObject,
     discovered: EmpiarDatasetFiles,
     emdb_entries: dict[str, JsonObject],
@@ -107,7 +108,10 @@ def parse_empiar_entry(
         )
     )
 
-    scipion_params = parse_scipion_params(entry_id, imageset, discovered, microscopy)
+    sampling_rate = parse_sampling_rate(imageset)
+    scipion_params = parse_scipion_params(
+        entry_id, gain_params, sampling_rate, discovered, microscopy
+    )
     if scipion_params is None:
         return None
 
