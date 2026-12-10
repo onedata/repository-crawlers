@@ -302,9 +302,9 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         """
         Yield EMPIAR IDs selected positionally, from a file, or by search range.
 
-        EBI range-search results are sorted by the API facade because their
-        upstream order is not stable. Explicit positional and file selections
-        retain the order supplied by the user.
+        EBI range-search results are sorted by the API facade because EBI
+        Search does not return accession order. Explicit positional and file
+        selections retain the order supplied by the user.
         """
         iterator: AsyncIterator[int]
         selection = ctx.config.selection
@@ -341,10 +341,11 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         Fetch, discover, enrich, and map one EMPIAR entry.
 
         Required EMPIAR metadata, file-listing failures, and non-404 failures
-        of the first EMDB reference are propagated as `Err`. Entries without a
-        usable movie imageset, gain, movie pattern, or gain orientation are
-        skipped. A missing first EMDB reference falls back to the reference
-        workflow's microscopy defaults; failures of later references are ignored.
+        of the first EMDB reference are propagated as `Err`. Entries with no
+        metadata, marked obsolete, or without a usable movie imageset, gain,
+        movie pattern, or gain orientation are skipped. A missing first EMDB
+        reference falls back to the reference workflow's microscopy defaults;
+        failures of later references are ignored.
         """
         entry_result = await self._api_client.get_entry(entry_id)
         if isinstance(entry_result, Err):

@@ -116,7 +116,7 @@ class EmpiarFileDiscovery:
         """
         Locate and list the actual public movie directory.
 
-        First try the two layouts observed in EMPIAR::
+        First try the two layouts observed in EMPIAR:
 
             <root>/<directory>/
             <root>/data/<directory>/

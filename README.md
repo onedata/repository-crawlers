@@ -104,6 +104,7 @@ uv run crawlers empiar crawl --ids-file empiar-ids.txt
 uv run crawlers empiar crawl --from 10300 --to 10400
 uv run crawlers empiar crawl --from 10300
 uv run crawlers empiar crawl --to 10400
+# Crawl at most 10 entries; --all still fetches and sorts the complete archive index first
 uv run crawlers empiar crawl --all -n 10
 ```
 
@@ -117,10 +118,13 @@ The ID file must contain one numeric EMPIAR accession per line, without the
 ```
 
 Choose exactly one selection method per run. For each entry, the crawler
-selects a movie imageset and registers only the discovered movie files and
-their gain reference, rather than every file in the EMPIAR deposit. It emits a
-record only when it can determine the movie pattern, locate the gain file, and
-parse the gain rotation/flip required by the Scipion MotionCor workflow.
+prefers a multiframe movie imageset and otherwise falls back to the first valid
+imageset. It registers only the discovered movie files and their gain reference,
+rather than every file in the EMPIAR deposit. It emits a record only when it can
+determine the movie pattern, locate the gain file, and parse the gain
+rotation/flip required by MotionCor2/3 in the Scipion 2D Xmipp workflow.
+Entries marked obsolete by EMPIAR are skipped and are written to neither
+`processed.jsonl` nor `rejected.jsonl`.
 
 ### Configuration
 

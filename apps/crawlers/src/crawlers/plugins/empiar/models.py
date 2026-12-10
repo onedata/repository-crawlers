@@ -1,4 +1,4 @@
-"""Data contracts shared across the EMPIAR crawler layers."""
+"""Data contracts used by the EMPIAR crawler."""
 
 __author__ = "Mateusz Zajac"
 __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"

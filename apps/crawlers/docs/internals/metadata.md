@@ -7,7 +7,7 @@ source_modules:
   - apps/crawlers/src/crawlers/plugins/eodc/parser.py
   - packages/onedata-dataset/src/onedata_dataset/dataset.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  public-data-crawlers: add000e
 ---
 
 # Metadata Generation
@@ -169,6 +169,7 @@ classDiagram
     DataCiteRecord --> IdentifierType : identifier_type
     Creator --> NameType : name_type
     Contributor --> ContributorType : contributor_type
+    Contributor --> NameType : name_type
     Date --> DateType : date_type
 ```
 
@@ -181,8 +182,9 @@ fields are not emitted.
 
 <sub>source: `apps/crawlers/src/crawlers/metadata/datacite.py#_build`</sub>
 
-DataCite Kernel 4.5 defines mandatory (M) and recommended (R)
-properties. The record supports:
+[DataCite Kernel 4.5 property overview](https://datacite-metadata-schema.readthedocs.io/en/4.5/properties/overview/)
+defines mandatory (M), recommended (R), and optional (O) properties. The record
+supports:
 
 | Section | Status | Populated from |
 |---------|--------|----------------|

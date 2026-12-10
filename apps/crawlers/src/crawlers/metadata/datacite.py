@@ -77,7 +77,7 @@ class RelationType(Enum):
 
 
 class NameType(Enum):
-    """DataCite creator name types."""
+    """DataCite creator and contributor name types."""
 
     PERSONAL = "Personal"
     ORGANIZATIONAL = "Organizational"
@@ -97,7 +97,7 @@ class ContributorType(Enum):
 
 @dataclass
 class NameIdentifier:
-    """An external identifier attached to a creator (ORCID, ROR, URL, ...)."""
+    """An external identifier attached to a creator or contributor (ORCID, ROR, URL, ...)."""
 
     value: str
     scheme: str  # e.g. "URL", "ORCID", "ROR"
@@ -159,7 +159,7 @@ class Description:
 
 @dataclass
 class Rights:
-    """A DataCite 'rights' element with optional URI."""
+    """A DataCite 'rights' element with optional URI and identifier."""
 
     text: str
     uri: str | None = None

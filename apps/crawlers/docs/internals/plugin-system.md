@@ -10,7 +10,7 @@ source_modules:
   - apps/crawlers/src/crawlers/core/workspace.py
   - apps/crawlers/src/crawlers/plugins/__init__.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  public-data-crawlers: dae247a
 ---
 
 # Plugin System
@@ -61,6 +61,7 @@ classDiagram
     class BgeePlugin
     class VipPlugin
     class TopanatPlugin
+    class EmpiarPlugin
 
     CommandApp <|-- CrawlerPlugin
     CrawlerPlugin <|-- EcudoPlugin
@@ -68,6 +69,7 @@ classDiagram
     CrawlerPlugin <|-- BgeePlugin
     CrawlerPlugin <|-- VipPlugin
     CrawlerPlugin <|-- TopanatPlugin
+    CrawlerPlugin <|-- EmpiarPlugin
 
     CrawlerPlugin "1" o-- "many" Command : _commands
 ```

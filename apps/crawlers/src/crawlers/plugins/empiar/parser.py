@@ -425,7 +425,7 @@ def _build_dates(entry: JsonObject) -> list[Date]:
 
 
 def _build_language(entry: JsonObject) -> str | None:
-    """Return the first citation language in normalized form."""
+    """Return the alphabetically first citation language; map only English to its code."""
     citations = entry.get("citation", [])
     if not isinstance(citations, list):
         return None

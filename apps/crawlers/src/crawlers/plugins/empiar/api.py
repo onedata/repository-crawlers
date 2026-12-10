@@ -1,4 +1,4 @@
-"""HTTP access to EMPIAR and its public file listings."""
+"""HTTP access to EMPIAR, EMDB, EBI Search, and public file listings."""
 
 __author__ = "Mateusz Zajac"
 __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
@@ -34,7 +34,7 @@ class _ParsedSearchPage:
 
 
 class EmpiarApiClient:
-    """Thin HTTP facade for EMPIAR metadata and directory listings."""
+    """Thin HTTP facade for EMPIAR, EMDB, EBI Search, and directory listings."""
 
     def __init__(self, http: HttpClient, *, emdb_base_url: str, search_base_url: str) -> None:
         self._http = http
@@ -138,7 +138,7 @@ class EmpiarApiClient:
                 return Ok(sorted(entry_ids))
 
     async def get_emdb_entry(self, cross_reference: str) -> Result[JsonObject, HttpFailure]:
-        """Fetch a raw EMDB entry; scientific field extraction happens in the parser."""
+        """Fetch a raw EMDB entry; scientific field extraction happens in `emdb.py`."""
         return await self._http.get_json_object(f"{self._emdb_base_url}/{cross_reference}")
 
 
@@ -176,7 +176,7 @@ def _parse_directory_listing(url: str, html: str) -> list[ListedFile]:
 
 def _parse_search_page(page: JsonObject) -> _ParsedSearchPage | None:
     """Normalize one EBI Search page, or return None when its shape is invalid."""
-    entries = page.get("entries", [])
+    entries = page.get("entries")
     hit_count = page.get("hitCount")
     if not isinstance(entries, list) or not isinstance(hit_count, int):
         return None
