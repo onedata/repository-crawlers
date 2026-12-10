@@ -221,7 +221,21 @@ class EmpiarCrawlConfig(
     CrawlConfig,
     kw_only=True,
 ):
-    """Full crawl config."""
+    """Full crawl config.
+
+    URL validation defaults to disabled because file URLs come directly from
+    EBI directory listings. Probing every listed movie again with HEAD adds
+    substantial load and can reject large deposits when probes queue behind
+    the HTTP connection-pool limit and time out. Concurrency defaults to 64
+    because 128 workers caused EMPIAR API timeouts in repeated crawl tests.
+    """
+
+    no_url_validation: bool = opt(
+        True,
+        description="Disable HEAD-probe URL validation before persistence",
+    )
+
+    concurrency: int = opt(64, description="Number of concurrent workers")
 
     page_size: int = opt(100, description="Items per API page")
 
