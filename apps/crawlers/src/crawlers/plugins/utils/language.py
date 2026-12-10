@@ -13,6 +13,11 @@ _LANGUAGE_NAME_MAP: dict[str, str] = {
     "polish": "pol",
 }
 
+_DATACITE_LANGUAGE_NAME_MAP: dict[str, str] = {
+    "english": "en",
+    "polish": "pl",
+}
+
 
 def normalize_language_code(language: str | None, default: str = "eng") -> str:
     """
@@ -38,3 +43,13 @@ def normalize_language_code(language: str | None, default: str = "eng") -> str:
         "Consider extending the language map."
     )
     return default
+
+
+def normalize_datacite_language_code(language: str) -> str:
+    """
+    Normalize a known language name to a DataCite-compatible BCP 47 code.
+
+    Unknown language values are returned unchanged.
+    """
+    normalized = language.lower().strip()
+    return _DATACITE_LANGUAGE_NAME_MAP.get(normalized, language)

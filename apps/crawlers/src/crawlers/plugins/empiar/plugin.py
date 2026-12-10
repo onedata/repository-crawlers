@@ -366,7 +366,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             console.debug(f"Skipping EMPIAR-{entry_id}: gain orientation not recognized")
             return None
 
-        discovered_result = await self._file_discovery.get_movies(
+        discovered_result = await self._file_discovery.discover_dataset_files(
             entry_id,
             selected_imageset.directory_hint,
         )

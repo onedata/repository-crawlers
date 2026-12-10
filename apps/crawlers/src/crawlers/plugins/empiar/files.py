@@ -59,7 +59,7 @@ class EmpiarFileDiscovery:
         self._files_base_url = files_base_url.rstrip("/")
         self._limits = limits
 
-    async def get_movies(
+    async def discover_dataset_files(
         self,
         entry_id: int,
         directory_hint: str,

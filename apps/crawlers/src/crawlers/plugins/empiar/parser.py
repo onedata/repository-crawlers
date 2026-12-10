@@ -39,6 +39,7 @@ from crawlers.plugins.empiar.models import (
     ScipionParams,
 )
 from crawlers.plugins.empiar.scipion import parse_sampling_rate, parse_scipion_params
+from crawlers.plugins.utils.language import normalize_datacite_language_code
 
 _MOVIE_CATEGORY_PRIORITY = (
     "micrographs - multiframe",
@@ -425,7 +426,7 @@ def _build_dates(entry: JsonObject) -> list[Date]:
 
 
 def _build_language(entry: JsonObject) -> str | None:
-    """Return the alphabetically first citation language; map only English to its code."""
+    """Return the alphabetically first citation language as a DataCite code."""
     citations = entry.get("citation", [])
     if not isinstance(citations, list):
         return None
@@ -441,8 +442,7 @@ def _build_language(entry: JsonObject) -> str | None:
     if not languages:
         return None
 
-    language = languages[0]
-    return "en" if language.lower() == "english" else language
+    return normalize_datacite_language_code(languages[0])
 
 
 def _build_descriptions(
