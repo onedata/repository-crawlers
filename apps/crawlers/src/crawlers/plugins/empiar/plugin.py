@@ -55,7 +55,7 @@ class EmpiarApiConfig(HttpConfig):
 
     base_url: str = opt("https://www.ebi.ac.uk/empiar/api", description="EMPIAR API base URL")
 
-    emdb_base_url: str = opt(
+    emdb_entry_url: str = opt(
         "https://www.ebi.ac.uk/emdb/api/entry/",
         description="EMDB API base URL",
     )
@@ -259,7 +259,9 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         """Open the shared HTTP client and initialize EMPIAR services."""
         http = await stack.enter_async_context(HttpClient.from_config(ctx.config))
         self._api_client = EmpiarApiClient(
-            http, emdb_base_url=ctx.config.emdb_base_url, search_base_url=ctx.config.search_base_url
+            http,
+            emdb_entry_url=ctx.config.emdb_entry_url,
+            search_base_url=ctx.config.search_base_url,
         )
         self._file_discovery = EmpiarFileDiscovery(
             self._api_client,
@@ -375,7 +377,6 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
 
         discovered = discovered_result.value
         if discovered is None:
-            console.debug(f"Skipping EMPIAR-{entry_id}: movie and gain discovery failed")
             return None
 
         emdb_result = await self._fetch_emdb_entries(entry_id, entry)

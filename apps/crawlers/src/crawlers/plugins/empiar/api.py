@@ -36,9 +36,9 @@ class _ParsedSearchPage:
 class EmpiarApiClient:
     """Thin HTTP facade for EMPIAR, EMDB, EBI Search, and directory listings."""
 
-    def __init__(self, http: HttpClient, *, emdb_base_url: str, search_base_url: str) -> None:
+    def __init__(self, http: HttpClient, *, emdb_entry_url: str, search_base_url: str) -> None:
         self._http = http
-        self._emdb_base_url = emdb_base_url.rstrip("/")
+        self._emdb_entry_url = emdb_entry_url.rstrip("/")
         self._search_base_url = search_base_url
 
     async def get_entry(self, entry_id: int) -> Result[JsonObject, HttpFailure]:
@@ -139,7 +139,7 @@ class EmpiarApiClient:
 
     async def get_emdb_entry(self, cross_reference: str) -> Result[JsonObject, HttpFailure]:
         """Fetch a raw EMDB entry; scientific field extraction happens in `emdb.py`."""
-        return await self._http.get_json_object(f"{self._emdb_base_url}/{cross_reference}")
+        return await self._http.get_json_object(f"{self._emdb_entry_url}/{cross_reference}")
 
 
 def _with_query_params(url: str, params: dict[str, str | int]) -> str:
