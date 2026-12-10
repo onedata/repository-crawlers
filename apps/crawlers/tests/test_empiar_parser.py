@@ -138,11 +138,7 @@ def test_parse_empiar_entry_embeds_scipion_params() -> None:
                                     "nominal_cs": {"valueOf_": 2.7},
                                     "image_recording_list": {
                                         "image_recording": [
-                                            {
-                                                "average_electron_dose_per_image": {
-                                                    "valueOf_": 30.8
-                                                }
-                                            }
+                                            {"average_electron_dose_per_image": {"valueOf_": 30.8}}
                                         ]
                                     },
                                 }

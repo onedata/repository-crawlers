@@ -9,7 +9,7 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, assert_never
 
 from crawlers.core import (
     CliAlias,
@@ -71,6 +71,25 @@ class EmpiarApiConfig(HttpConfig):
     )
 
 
+@dataclass(frozen=True)
+class _EntryIds:
+    ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class _IdsFile:
+    path: Path
+
+
+@dataclass(frozen=True)
+class _AccessionRange:
+    from_id: int | None
+    to_id: int | None
+
+
+type _EmpiarSelection = _EntryIds | _IdsFile | _AccessionRange
+
+
 class EmpiarSelectionConfig(ConfigBase):
     """Choose exactly one way to select EMPIAR entries."""
 
@@ -98,45 +117,53 @@ class EmpiarSelectionConfig(ConfigBase):
         None, description="Crawl EMPIAR entries until id"
     )
 
-    @model_validator
-    def _validate_selection_modes(self) -> None:
-        selected_modes = 0
-
+    @property
+    def selection(self) -> _EmpiarSelection:
+        selections: list[_EmpiarSelection] = []
         if self.entries:
-            selected_modes += 1
+            selections.append(_EntryIds(self.entries))
 
         if self.ids_file is not None:
-            selected_modes += 1
+            selections.append(_IdsFile(self.ids_file))
 
         if self.all_entries:
-            selected_modes += 1
+            selections.append(_AccessionRange(None, None))
 
-        from_id = self.from_id
-        to_id = self.to_id
-        is_from_selected = from_id is not None
-        is_to_selected = to_id is not None
-        if is_from_selected or is_to_selected:
-            selected_modes += 1
-            if from_id is not None and to_id is not None and from_id > to_id:
-                raise ValueError("--from must not be greater than --to")
+        if self.from_id is not None or self.to_id is not None:
+            selections.append(_AccessionRange(self.from_id, self.to_id))
 
-        if selected_modes != 1:
+        if len(selections) != 1:
             raise ValueError(
                 "Choose exactly one entry selection method: positional IDs, --ids-file, "
                 "--all, or the --from/--to range"
             )
 
+        return selections[0]
+
     @model_validator
-    def _validate_entries(self) -> None:
-        if self.entries:
-            for entry in self.entries:
-                _validate_entry_id(entry)
+    def _validate_selection(self) -> None:
+        selection = self.selection
 
-        if self.from_id is not None:
-            _validate_entry_id(self.from_id)
+        match selection:
+            case _EntryIds(ids=entry_ids):
+                for entry_id in entry_ids:
+                    _validate_entry_id(entry_id)
 
-        if self.to_id is not None:
-            _validate_entry_id(self.to_id)
+            case _IdsFile():
+                pass
+
+            case _AccessionRange(from_id=from_id, to_id=to_id):
+                if from_id is not None:
+                    _validate_entry_id(from_id)
+
+                if to_id is not None:
+                    _validate_entry_id(to_id)
+
+                if from_id is not None and to_id is not None and from_id > to_id:
+                    raise ValueError("--from must not be greater than --to")
+
+            case _:
+                assert_never(selection)
 
 
 class EmpiarFtpConfig(ConfigBase):
@@ -227,26 +254,32 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         )
 
     def run_context_name(self, config: EmpiarCrawlConfig) -> str:
-        if config.entries:
-            return (
-                str(config.entries[0])
-                if len(config.entries) == 1
-                else f"selected-{len(config.entries)}"
-            )
+        selection = config.selection
 
-        if config.ids_file:
-            return config.ids_file.stem
+        match selection:
+            case _EntryIds(ids=(entry_id,)):
+                name = str(entry_id)
 
-        if config.from_id is not None and config.to_id is not None:
-            return f"from-{config.from_id}-to-{config.to_id}"
+            case _EntryIds(ids=entry_ids):
+                name = f"selected-{len(entry_ids)}"
 
-        if config.from_id is not None:
-            return f"from-{config.from_id}"
+            case _IdsFile(path=path):
+                name = path.stem
 
-        if config.to_id is not None:
-            return f"to-{config.to_id}"
+            case _AccessionRange(from_id=from_id, to_id=to_id):
+                if from_id is not None and to_id is not None:
+                    name = f"from-{from_id}-to-{to_id}"
+                elif from_id is not None:
+                    name = f"from-{from_id}"
+                elif to_id is not None:
+                    name = f"to-{to_id}"
+                else:
+                    name = "all"
 
-        return "all"
+            case _:
+                assert_never(selection)
+
+        return name
 
     async def iterate_datasets(
         self,
@@ -260,17 +293,20 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         retain the order supplied by the user.
         """
         iterator: AsyncIterator[int]
+        selection = ctx.config.selection
 
-        if ctx.config.entries:
-            iterator = self._iterate_from_entries(ctx)
-        elif ctx.config.ids_file is not None:
-            iterator = self._iterate_from_file(ctx)
-        elif (
-            ctx.config.all_entries or ctx.config.from_id is not None or ctx.config.to_id is not None
-        ):
-            iterator = self._iterate_from_range(ctx)
-        else:
-            return
+        match selection:
+            case _EntryIds(ids=entry_ids):
+                iterator = self._iterate_from_entries(entry_ids)
+
+            case _IdsFile(path=path):
+                iterator = self._iterate_from_file(path)
+
+            case _AccessionRange():
+                iterator = self._iterate_from_range(selection, page_size=ctx.config.page_size)
+
+            case _:
+                assert_never(selection)
 
         max_records = ctx.config.max_records
         yielded = 0
@@ -342,21 +378,24 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
         )
         return Ok(dataset)
 
-    async def _iterate_from_entries(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
-        for entry_id in ctx.config.entries:
+    async def _iterate_from_entries(self, entry_ids: tuple[int, ...]) -> AsyncIterator[int]:
+        for entry_id in entry_ids:
             yield entry_id
 
-    async def _iterate_from_file(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
-        ids_file = ctx.config.ids_file
-        if ids_file is None:
-            return
-
-        for entry_id in _read_entry_ids(ids_file):
+    async def _iterate_from_file(self, path: Path) -> AsyncIterator[int]:
+        for entry_id in _read_entry_ids(path):
             yield entry_id
 
-    async def _iterate_from_range(self, ctx: RunContext[EmpiarCrawlConfig]) -> AsyncIterator[int]:
+    async def _iterate_from_range(
+        self,
+        selection: _AccessionRange,
+        *,
+        page_size: int,
+    ) -> AsyncIterator[int]:
         result = await self._api_client.get_entry_ids(
-            from_id=ctx.config.from_id, to_id=ctx.config.to_id, page_size=ctx.config.page_size
+            from_id=selection.from_id,
+            to_id=selection.to_id,
+            page_size=page_size,
         )
         if isinstance(result, Err):
             raise RuntimeError(f"Failed to search EMPIAR: {result.value.to_json()}")

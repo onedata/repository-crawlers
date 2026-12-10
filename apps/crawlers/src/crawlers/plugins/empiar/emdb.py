@@ -84,9 +84,7 @@ def find_emdb_cross_references(entry: JsonObject) -> list[str]:
     results: list[str] = []
     for cross_reference in cross_references:
         value = (
-            cross_reference.get("name")
-            if isinstance(cross_reference, dict)
-            else cross_reference
+            cross_reference.get("name") if isinstance(cross_reference, dict) else cross_reference
         )
         if not isinstance(value, str):
             continue

@@ -303,9 +303,7 @@ def _build_investigator_name(investigator: JsonObject) -> str:
     middle_name = _as_text(investigator.get("middle_name"))
     last_name = _as_text(investigator.get("last_name"))
 
-    given_names = " ".join(
-        part for part in (first_name, middle_name) if part
-    )
+    given_names = " ".join(part for part in (first_name, middle_name) if part)
 
     if last_name and given_names:
         return f"{last_name}, {given_names}"
