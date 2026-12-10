@@ -32,7 +32,12 @@ from crawlers.plugins.empiar.emdb import (
     parse_emdb_subjects,
     resolve_microscopy_params,
 )
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, GainParams, ScipionParams
+from crawlers.plugins.empiar.models import (
+    EmpiarDatasetFiles,
+    EmpiarDatasetLayout,
+    GainParams,
+    ScipionParams,
+)
 from crawlers.plugins.empiar.scipion import parse_sampling_rate, parse_scipion_params
 
 _MOVIE_CATEGORY_PRIORITY = (
@@ -108,25 +113,35 @@ def parse_empiar_entry(  # noqa: PLR0913 — maps six independently resolved inp
         )
     )
 
+    layout = EmpiarDatasetLayout(
+        target_dir=f"EMPIAR-{entry_id}",
+        movies_dir="movies",
+        gain_path=f"gain/{discovered.gain.name}",
+    )
+    accession = layout.target_dir
+
     sampling_rate = parse_sampling_rate(imageset)
     scipion_params = parse_scipion_params(
-        entry_id, gain_params, sampling_rate, discovered, microscopy
+        layout=layout,
+        movie_pattern=discovered.pattern,
+        gain_params=gain_params,
+        sampling_rate=sampling_rate,
+        microscopy=microscopy,
     )
 
-    accession = f"EMPIAR-{entry_id}"
     title = _as_text(entry.get("title"))
     dataset_name = f"{accession} - {title}" if title else accession
 
     files = [
         OnedataFile(
-            path=f"movies/{file.name}",
+            path=f"{layout.movies_dir}/{file.name}",
             url=file.url,
         )
         for file in discovered.movies
     ]
     files.append(
         OnedataFile(
-            path=f"gain/{discovered.gain.name}",
+            path=layout.gain_path,
             url=discovered.gain.url,
         )
     )
@@ -134,7 +149,7 @@ def parse_empiar_entry(  # noqa: PLR0913 — maps six independently resolved inp
     metadata = _build_datacite_record(entry_id, entry, imageset, scipion_params, emdb_subjects)
     return OnedataDataset(
         name=dataset_name,
-        target_dir=accession,
+        target_dir=layout.target_dir,
         pid=None,
         metadata_xml=metadata.to_xml(),
         files=tuple(files),

@@ -8,7 +8,7 @@ import re
 
 from crawlers.core import JsonObject
 from crawlers.plugins.empiar.models import (
-    EmpiarDatasetFiles,
+    EmpiarDatasetLayout,
     GainParams,
     MicroscopyParams,
     ScipionParams,
@@ -29,25 +29,21 @@ _GAIN_FLIP_LEFTRIGHT_PATTERN = re.compile(r"flip\s+left\s*-?\s*right", re.IGNORE
 
 
 def parse_scipion_params(
-    entry_id: int,
+    layout: EmpiarDatasetLayout,
+    movie_pattern: str,
     gain_params: GainParams,
     sampling_rate: float,
-    discovered: EmpiarDatasetFiles,
     microscopy: MicroscopyParams,
 ) -> ScipionParams:
     """Build parameters for the Scipion `2D Xmipp` workflow."""
 
-    destination_dir = f"EMPIAR-{entry_id}"
-    dataset_path = f"./{destination_dir}"
-
-    moviespath = f"{dataset_path}/movies/"
-
-    gain_filename = discovered.gain.name
-    gain = f"{dataset_path}/gain/{gain_filename}"
+    dataset_path = f"./{layout.target_dir}"
+    moviespath = f"{dataset_path}/{layout.movies_dir}/"
+    gain = f"{dataset_path}/{layout.gain_path}"
 
     return ScipionParams(
         moviespath=moviespath,
-        filepatern=discovered.pattern,
+        filepatern=movie_pattern,
         sa=microscopy.spherical_aberration,
         ac=_DEFAULT_AMPLITUDE_CONTRAST,
         sr=sampling_rate,

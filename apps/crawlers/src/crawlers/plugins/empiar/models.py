@@ -38,6 +38,15 @@ class EmpiarDatasetFiles:
 
 
 @dataclass(frozen=True)
+class EmpiarDatasetLayout:
+    """Dataset-relative locations shared by persistence and Scipion metadata."""
+
+    target_dir: str
+    movies_dir: str
+    gain_path: str
+
+
+@dataclass(frozen=True)
 class EmdbMicroscopyMetadata:
     """Optional EMDB values, with total dose still accumulated per image/movie."""
 
