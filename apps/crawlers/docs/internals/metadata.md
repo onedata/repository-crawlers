@@ -1,13 +1,13 @@
 ---
 audience: maintainer
 source_modules:
-  - apps/crawlers/src/crawlers/metadata/datacite.py
-  - apps/crawlers/src/crawlers/metadata/openaire.py
-  - apps/crawlers/src/crawlers/plugins/ecudo/parser.py
-  - apps/crawlers/src/crawlers/plugins/eodc/parser.py
-  - packages/onedata-dataset/src/onedata_dataset/dataset.py
+  - repository-crawlers/apps/crawlers/src/crawlers/metadata/datacite.py
+  - repository-crawlers/apps/crawlers/src/crawlers/metadata/openaire.py
+  - repository-crawlers/apps/crawlers/src/crawlers/plugins/ecudo/parser.py
+  - repository-crawlers/apps/crawlers/src/crawlers/plugins/eodc/parser.py
+  - repository-crawlers/packages/onedata-dataset/src/onedata_dataset/dataset.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Metadata Generation
@@ -58,7 +58,7 @@ JSONL.
 
 ## DataCiteRecord
 
-<sub>source: `apps/crawlers/src/crawlers/metadata/datacite.py#DataCiteRecord`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/metadata/datacite.py#DataCiteRecord`</sub>
 
 Generates XML compliant with
 [DataCite Metadata Schema 4.5](https://schema.datacite.org/meta/kernel-4.5/).
@@ -151,7 +151,7 @@ fields are not emitted.
 
 ### Sections
 
-<sub>source: `apps/crawlers/src/crawlers/metadata/datacite.py#_build`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/metadata/datacite.py#_build`</sub>
 
 DataCite Kernel 4.5 defines mandatory (M) and recommended (R)
 properties. The record supports:
@@ -174,7 +174,7 @@ properties. The record supports:
 
 ### Usage Pattern
 
-<sub>source: `apps/crawlers/src/crawlers/plugins/eodc/parser.py#_parse_item`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/plugins/eodc/parser.py#_parse_item`</sub>
 
 Plugins construct a `DataCiteRecord` directly in their parser,
 populating fields from the raw API data. EODC's parser shows the
@@ -201,7 +201,7 @@ metadata = DataCiteRecord(
 
 ## OpenAIRERecord
 
-<sub>source: `apps/crawlers/src/crawlers/metadata/openaire.py#OpenAIRERecord`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/metadata/openaire.py#OpenAIRERecord`</sub>
 
 Generates XML compliant with
 [OpenAIRE Guidelines v4.0](https://openaire-guidelines-for-literature-repository-managers.readthedocs.io/en/v4.0.0/).
@@ -267,7 +267,7 @@ URIs.
 
 ### Sections
 
-<sub>source: `apps/crawlers/src/crawlers/metadata/openaire.py#_build`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/metadata/openaire.py#_build`</sub>
 
 | Section | Status | Populated from |
 |---------|--------|----------------|
@@ -290,7 +290,7 @@ O = Optional)
 
 ### Usage Pattern
 
-<sub>source: `apps/crawlers/src/crawlers/plugins/ecudo/parser.py#parse_ecudo_record`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/plugins/ecudo/parser.py#parse_ecudo_record`</sub>
 
 Ecudo's parser constructs an `OpenAIRERecord` from JSON-LD fields,
 mapping eCUDO-specific conventions (access levels, spatial strings)

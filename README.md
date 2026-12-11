@@ -1,212 +1,207 @@
-# Repository Crawlers
+# repository-crawlers
 
-Tools for automatic discovery and registration of public scientific datasets in
-[Onedata](https://onedata.org/).
+This repo holds two command-line tools that bring public scientific datasets
+into [Onedata](https://onedata.org/). `crawlers` reads a public repository's
+catalog and writes its datasets, with their metadata, to a JSONL file.
+`registrar` registers the datasets of that file in a Onedata space: for each
+dataset it registers the files on a read-only HTTP storage that points at the
+repository, shares them, and can publish a public data record with a
+persistent identifier.
 
-## Overview
-
-This project provides:
-- **Crawlers** — framework for fetching and processing datasets from public repositories
-- **Registrar** — tool for registering processed datasets in Onedata
+From a source to Onedata, through the two tools and the file between them:
 
 ```mermaid
 graph LR
-    A["Data Source<br/>(eCUDO, EODC, Bgee, VIP, ...)"] --> B["Crawler"]
-    B --> C["processed.jsonl<br/>(with metadata)"]
-    C --> D["Registrar"]
-    D --> E["Onedata"]
+    Source["🌐 data source<br/>eCUDO, EODC, Bgee, VIP, GWAS Catalog"] --> Crawlers["💻 crawlers"]
+    Crawlers --> Processed[("📄 processed.jsonl<br/>with metadata")]
+    Processed --> Registrar["💻 registrar"]
+    Registrar --> Onedata["Onedata"]
+    Onedata -.->|reads the files| Source
+
+    classDef internal fill:#98f0ee,stroke:#076261,stroke-width:1.5px,color:#000000,font-weight:600
+    classDef data fill:#ddc7ff,stroke:#5d3888,stroke-width:1.5px,color:#000000,font-weight:600
+    classDef external fill:#bfc5cb,stroke:#445160,stroke-width:1.5px,stroke-dasharray:5 3,color:#000000,font-weight:600
+    class Crawlers,Registrar internal
+    class Processed data
+    class Source,Onedata external
 ```
 
 ## Installation
 
-Requires [uv](https://docs.astral.sh/uv/):
+You need git and [uv](https://docs.astral.sh/uv/); uv fetches Python 3.12,
+the version that the repo pins, when you have none.
 
 ```bash
-make sync
+git clone https://github.com/onedata/repository-crawlers.git
+cd repository-crawlers
+uv sync --all-packages
 ```
 
-This installs all workspace packages, development tools, and optional plugin
-dependencies.
+`uv run crawlers` and `uv run registrar` then run the tools from the checkout.
+
+## Example
+
+Crawl the datasets of one eCUDO organization, look at what the crawl wrote,
+and register them. The registrar needs its configuration file first; see
+[Registrar](#registrar).
+
+```bash
+# 1. Crawl
+uv run crawlers ecudo crawl iopan -o ./data
+
+# 2. Review: the crawl's directory is data/runs/<timestamp>_ecudo_iopan/
+head data/runs/<run_dir>/processed.jsonl
+
+# 3. Register: the registrar shows its plan and asks before it changes anything
+uv run registrar -c registrar.yaml register data/runs/<run_dir>/processed.jsonl
+```
 
 ## Crawlers
 
-The `crawlers` framework fetches datasets from various sources and produces
-JSONL files ready for registration.
+Each plugin crawls one source:
 
-### Available Plugins
+| Plugin | Source | Its datasets | Crawl with |
+|---|---|---|---|
+| `ecudo` | [eCUDO](https://ecudo.pl) | oceanographic data of Polish institutions | `crawl ORG`, an organization that `list-orgs` shows |
+| `eodc` | [EODC STAC](https://stac.eodc.eu/api/v1) | Earth observation data of EODC | `crawl COLLECTION`, a collection that `list-collections` shows |
+| `bgee` | [Bgee](https://bgee.org) | gene expression data, from schema.org JSON-LD | `crawl`, the whole catalog |
+| `vip` | [VIP Girder](https://srmnopt.creatis.insa-lyon.fr/api/v1) | Virtual Imaging Platform data | `crawl COLLECTION`, a collection that `list-collections` shows |
+| `topanat` | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) | curated GWAS Catalog traits and publications (TopAnat workflow) | `crawl`, the seed list that `list-seeds` shows, or the one that `--seeds FILE` gives |
 
-| Plugin | Source | Description |
-|--------|--------|-------------|
-| `ecudo` | [eCUDO.pl](http://central.ecudo.pl) | Polish university scientific datasets |
-| `eodc` | [EODC STAC](https://stac.eodc.eu) | Earth Observation Data Centre |
-| `bgee` | [Bgee](https://bgee.org) | Gene expression database (schema.org JSON-LD) |
-| `vip` | [VIP Girder](https://vip.creatis.insa-lyon.fr) | Virtual Imaging Platform datasets |
-| `topanat` | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) | Curated GWAS Catalog traits and publications (TopAnat workflow) |
-
-### Usage
+For example:
 
 ```bash
-# List available plugins
 uv run crawlers --list-plugins
-
-# Show plugin help
-uv run crawlers ecudo --help
-
-# Show command help
-uv run crawlers ecudo crawl --help
-```
-
-Every plugin provides a `crawl` command and usually a `list-*` command to
-inspect available data sources.
-
-### Examples
-
-**eCUDO** — crawls datasets from Polish scientific institutions:
-
-```bash
-uv run crawlers ecudo list-orgs
-uv run crawlers ecudo crawl iopan
-uv run crawlers ecudo crawl iopan -n 100 -o ./data
-```
-
-**EODC** — crawls STAC items from Earth Observation Data Centre:
-
-```bash
 uv run crawlers eodc list-collections
-uv run crawlers eodc crawl SENTINEL1_GRD -n 50
+uv run crawlers eodc crawl COLLECTION -n 50
 ```
 
-**Bgee** — crawls gene expression datasets from the SIB Bgee database:
-
-```bash
-uv run crawlers bgee crawl
-uv run crawlers bgee crawl --base-url https://bgee.org/search/species -n 200
-```
-
-**VIP** — crawls datasets from the Virtual Imaging Platform Girder API:
-
-```bash
-uv run crawlers vip list-collections
-uv run crawlers vip crawl COLLECTION_NAME
-```
+`-n` caps the number of records. `uv run crawlers PLUGIN crawl --help` lists
+every option, with its environment variable and its key in a configuration
+file.
 
 ### Configuration
 
-Crawlers support configuration from multiple sources (in priority order):
-1. CLI arguments
-2. YAML config file (`-c config.yaml`)
-3. Default values
+An option takes its value from the first of these that sets it:
 
-```bash
-uv run crawlers ecudo -c config.yaml crawl iopan
+1. the command line;
+2. an environment variable made of `CRAWLER_` and the option's name, such as
+   `CRAWLER_TIMEOUT`;
+3. a YAML file given with `-c FILE`, from its most specific scope: the
+   command's, then the plugin's, then `global`; with several `-c` files, a
+   later one wins;
+4. the option's default.
+
+```yaml
+global:
+  timeout: 30
+
+plugins:
+  ecudo:
+    timeout: 60
+    commands:
+      crawl:
+        max_records: 1000
 ```
 
-All common options (`--timeout`, `--max-retries`, `-o`, `--concurrency`,
-`--queue-size`, `-n`, `--no-url-validation`) are shared across plugins via
-the base config classes. Run `uv run crawlers <plugin> crawl --help` for
-the full list.
+A key outside these three scopes is ignored without a warning.
 
 ### Output
 
-Each crawl creates a timestamped run directory under
-`<output_dir>/runs/<timestamp>_<plugin>_<context>/`:
+Each crawl writes a directory under `OUTPUT_DIR/runs/`, `./data/runs/` by
+default:
 
-```
+```text
 data/runs/2026-03-29T21-06-52_ecudo_iopan/
-├── config.json       # resolved configuration snapshot
-├── processed.jsonl   # Onedata-ready records with metadata XML
-├── rejected.jsonl    # records that failed validation
-└── state.json        # run summary (counts, duration, errors)
+├── config.json       # the resolved configuration
+├── processed.jsonl   # the datasets, each with its metadata
+├── rejected.jsonl    # the records that failed fetching, parsing or validation
+└── state.json        # the run's status and counts
 ```
 
-The `metadata_xml` field in processed records contains standardized metadata
-(OpenAIRE or DataCite format) for Onedata registration.
+A dataset's `metadata_xml` holds its metadata in the OpenAIRE format
+(`ecudo`) or in DataCite (the other plugins).
 
 ## Registrar
 
-The registrar takes processed JSONL files and registers datasets in Onedata.
+The registrar registers the datasets of a crawl's `processed.jsonl` in one
+space of a Oneprovider. It plans first and shows you the plan; only once you
+confirm it does it create what the plan needs and register the datasets. The
+plan names the space, among those that this Oneprovider supports, and a
+read-only HTTP storage:
+
+| `space` or `storage` sets | The space | The storage |
+|---|---|---|
+| nothing | the one named after the domain of the first file's URL, created when there's none | the one that supports the space, else the one named after the space, created when there's none |
+| `name` | the one with that name, created when there's none | the one with that name, created when there's none |
+| `id` | the one with that ID | the one with that ID |
+
+For each dataset, the registrar then registers the files, shares them, and,
+when `public_data_records.enabled` is on, publishes a public data record. A run
+interrupted halfway can be repeated with the same input: what's already done is
+skipped.
 
 ### Setup
 
-Copy the example config file and fill in your Onedata credentials:
+Copy the example configuration and fill it in:
 
 ```bash
 cp registrar.example.yaml registrar.yaml
 ```
 
-See [`registrar.example.yaml`](registrar.example.yaml) for all available
-options with descriptions. At minimum you need to set the two tokens and
-the Onedata domains. Run `uv run registrar register --help` to see every
-option with its corresponding env var and YAML key.
+A run needs:
+
+| Key | Holds |
+|---|---|
+| `tokens.admin_token` | a Onepanel admin token of the Oneprovider, for the storage and the space's support |
+| `tokens.space_owner_token` | a token of the user who owns the space, for the space, the files, the shares, and the records |
+| `onedata.onezone_domain`, `onedata.oneprovider_domain` | the deployment's domains; the defaults are the demo deployment's |
+| `public_data_records.handle_service_id` | the handle service that publishes the records; or set `public_data_records.enabled: false` |
+
+The tokens can come from environment variables instead,
+`REGISTRAR_TOKENS__ADMIN_TOKEN` and `REGISTRAR_TOKENS__SPACE_OWNER_TOKEN`,
+which keeps them out of the file. As for the crawlers, the command line wins
+over an environment variable, and an environment variable over the file. The
+example configuration describes the other options, and
+`uv run registrar register --help` lists every option with its environment
+variable and its key.
 
 ### Usage
 
 ```bash
-# Register datasets from a crawl run
 uv run registrar -c registrar.yaml register data/runs/<run_dir>/processed.jsonl
-
-# Auto-confirm the plan (skip the interactive prompt)
-uv run registrar -c registrar.yaml register data/runs/<run_dir>/processed.jsonl --yes
-
-# List available spaces / storages
-uv run registrar -c registrar.yaml list-spaces
-uv run registrar -c registrar.yaml list-storages
+uv run registrar -c registrar.yaml list-spaces     # the spaces on the Oneprovider
+uv run registrar -c registrar.yaml list-storages   # its storages
 ```
+
+`list-spaces` and `list-storages` show what `space` and `storage` can name.
+`register --amend` also updates the metadata of records already published, and
+registers again the files whose URLs changed.
 
 ### Output
 
-Each registration run creates a timestamped directory under
-`<output_dir>/runs/`:
+Each run writes a directory under `output.dir/runs/`, `./data/runs/` by
+default:
 
-```
+```text
 data/runs/2026-05-11T14-30-00_register/
-├── config.yaml       # effective configuration snapshot
-├── registration.log  # full debug-level log
-└── summary.json      # machine-readable outcome (counts, failures)
+├── config.yaml       # the effective configuration, the tokens masked
+├── registration.log  # the full debug-level log
+└── summary.json      # the outcome: counts and failures
 ```
 
-## Complete Workflow
+`summary.json` is written once the registration runs: a run cancelled at the
+plan, or one whose planning fails, has none.
 
-```bash
-# 1. Crawl datasets
-uv run crawlers ecudo crawl iopan -o ./data
+## Compatibility
 
-# 2. Review the run output
-ls data/runs/                                       # find the latest run directory
-head data/runs/<run_dir>/processed.jsonl
-
-# 3. Register in Onedata (review the plan, then confirm)
-uv run registrar -c registrar.yaml register data/runs/<run_dir>/processed.jsonl
-```
-
-## Development
-
-### Writing a New Plugin
-
-See the [Writing Plugins](apps/crawlers/docs/guides/writing-plugins.md) guide for
-step-by-step instructions.
-
-### Architecture
-
-- [Crawlers Architecture](apps/crawlers/docs/internals/_overview.md) — framework
-  design, data flow, and key decisions
-- [Registrar Design](apps/registrar/docs/internals/_overview.md) — registration
-  pipeline, space/storage resolution, and identifier policies
-
-### Linting and Tests
-
-```bash
-make sync     # install workspace packages and development dependencies
-make format   # auto-format with ruff
-make lint     # ruff format/lint check + mypy
-make test     # run pytest
-```
+The registrar works with Onedata 25.0 or newer; older releases aren't tested.
+The tools run on Python 3.12.
 
 ## Contributing
 
-We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup
-instructions, workflow, and code style guidelines.
+To change the tools, see [CONTRIBUTING](CONTRIBUTING.md).
 
 ## License
 
-MIT — See [LICENSE.txt](LICENSE.txt)
+MIT; see [LICENSE.txt](LICENSE.txt).

@@ -1,17 +1,18 @@
 # Example configuration for `registrar` (apps/registrar).
 #
-# Resolution order, lowest → highest:
-#   1. built-in defaults (equal to the values in this example)
+# Resolution order, highest first:
+#   1. CLI flags
 #   2. environment variables (REGISTRAR_* with `__` for nested keys,
-#      e.g. REGISTRAR_TOKENS__ADMIN_TOKEN)
+#      such as REGISTRAR_TOKENS__ADMIN_TOKEN)
 #   3. this YAML, passed via `-c FILE` or `--config FILE`
-#   4. CLI flags
+#   4. built-in defaults
 #
 # Run `registrar register --help` to see every flag, its env var, and
 # its YAML key annotated together.
 #
-# Copy this file to e.g. `registrar.yaml` and customise. Only set what
-# differs from the defaults — every key here is optional.
+# Copy this file to e.g. `registrar.yaml` and customise. `register` needs the
+# two tokens and, while `public_data_records.enabled` is true,
+# `public_data_records.handle_service_id`; the other keys are optional.
 
 
 # ─── Connection ──────────────────────────────────────────────────────────────
@@ -79,6 +80,10 @@ storage_options:
 
 # Relative path inside the space where dataset directories will be created.
 dataset_root: "./"
+
+# Update changed dataset metadata handles and re-register files whose URLs
+# have changed.
+amend: false
 
 
 # ─── Public-data records ─────────────────────────────────────────────────────

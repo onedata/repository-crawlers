@@ -1,12 +1,12 @@
 ---
 audience: maintainer
 source_modules:
-  - packages/confline/src/confline/commands.py
-  - packages/confline/src/confline/spec.py
-  - packages/confline/src/confline/ui/argparse_builder.py
-  - packages/confline/src/confline/ui/help_format.py
+  - repository-crawlers/packages/confline/src/confline/commands.py
+  - repository-crawlers/packages/confline/src/confline/spec.py
+  - repository-crawlers/packages/confline/src/confline/ui/argparse_builder.py
+  - repository-crawlers/packages/confline/src/confline/ui/help_format.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # CommandApp
@@ -42,7 +42,7 @@ YAML loading; set to `()` to disable it.
 
 ## The @command Decorator
 
-<sub>source: `packages/confline/src/confline/commands.py#command`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/commands.py#command`</sub>
 
 `@command` marks a method as a subcommand handler and records a frozen
 `Command` DTO: name, config class, aliases, description. The decorator
@@ -93,7 +93,7 @@ flowchart TD
 
 ## Dispatch Flow
 
-<sub>source: `packages/confline/src/confline/commands.py#CommandApp.run`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/commands.py#CommandApp.run`</sub>
 
 `run()` drives the pipeline shown in the diagram above. Each phase is
 a separate method so subclasses can override one step without
@@ -117,7 +117,7 @@ did-you-mean suggestions.
 
 ## Source Assembly
 
-<sub>source: `packages/confline/src/confline/commands.py#CommandApp.build_sources` · `packages/confline/src/confline/commands.py#CommandApp._label_sources`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/commands.py#CommandApp.build_sources` · `repository-crawlers/packages/confline/src/confline/commands.py#CommandApp._label_sources`</sub>
 
 `build_sources` assembles the default four-layer
 [source chain](sources-and-resolution.md#the-source-chain):
@@ -144,7 +144,7 @@ alongside defaults.
 
 ## Help Rendering
 
-<sub>source: `packages/confline/src/confline/ui/argparse_builder.py#build_command_app_parser` · `packages/confline/src/confline/ui/help_format.py#ConflineHelpFormatter`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/ui/argparse_builder.py#build_command_app_parser` · `repository-crawlers/packages/confline/src/confline/ui/help_format.py#ConflineHelpFormatter`</sub>
 
 The help system walks the command metadata and produces a standard
 argparse parser. Each subparser is populated from its command's schema.
@@ -167,7 +167,7 @@ degrade to plain text automatically.
 
 ## Meta-Flag Hooks
 
-<sub>source: `packages/confline/src/confline/commands.py#CommandApp._handle_meta_flags`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/commands.py#CommandApp._handle_meta_flags`</sub>
 
 `_handle_meta_flags` runs after resolution, before dispatch. The base
 is a no-op. Override it for flags like `--show-config` or `--dry-run`

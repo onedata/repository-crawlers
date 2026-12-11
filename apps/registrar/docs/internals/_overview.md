@@ -1,21 +1,21 @@
 ---
 audience: maintainer
 source_modules:
-  - apps/registrar/src/registrar/register/command.py
-  - apps/registrar/src/registrar/register/planner.py
-  - apps/registrar/src/registrar/register/lookups.py
-  - apps/registrar/src/registrar/register/registration.py
-  - apps/registrar/src/registrar/config.py
-  - apps/registrar/src/registrar/api/onepanel.py
-  - apps/registrar/src/registrar/api/onezone.py
-  - apps/registrar/src/registrar/api/oneprovider.py
+  - repository-crawlers/apps/registrar/src/registrar/register/command.py
+  - repository-crawlers/apps/registrar/src/registrar/register/planner.py
+  - repository-crawlers/apps/registrar/src/registrar/register/lookups.py
+  - repository-crawlers/apps/registrar/src/registrar/register/registration.py
+  - repository-crawlers/apps/registrar/src/registrar/config.py
+  - repository-crawlers/apps/registrar/src/registrar/api/onepanel.py
+  - repository-crawlers/apps/registrar/src/registrar/api/onezone.py
+  - repository-crawlers/apps/registrar/src/registrar/api/oneprovider.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Registrar Design Overview
 
-<sub>source: `apps/registrar/src/registrar/register/command.py#run`</sub>
+<sub>source: `repository-crawlers/apps/registrar/src/registrar/register/command.py#run`</sub>
 
 The registrar takes a file of crawled dataset metadata and turns it into
 registered Onedata resources — files, shares, and optionally public data
@@ -26,12 +26,12 @@ you to confirm, and then registers every dataset in a single batch run.
 The `register` command is the only command with significant logic; the
 companion `list-spaces` and `list-storages` commands are simple query
 wrappers for operator convenience. The entry point is
-`apps/registrar/src/registrar/register/command.py#run` — a linear
+`repository-crawlers/apps/registrar/src/registrar/register/command.py#run` — a linear
 sequencer that reads top-to-bottom.
 
 ## Design Principles
 
-<sub>source: `apps/registrar/src/registrar/register/command.py#_apply_target_plan` · `apps/registrar/src/registrar/register/registration.py#_process_one`</sub>
+<sub>source: `repository-crawlers/apps/registrar/src/registrar/register/command.py#_apply_target_plan` · `repository-crawlers/apps/registrar/src/registrar/register/registration.py#_process_one`</sub>
 
 The `register` command splits its work into three distinct phases — plan,
 apply, register — so the operator always sees what will happen before
@@ -62,7 +62,7 @@ Three more properties shape the design:
 
 ## Space Resolution
 
-<sub>source: `apps/registrar/src/registrar/register/planner.py#_resolve_space` · `apps/registrar/src/registrar/register/lookups.py#find_spaces_by_name`</sub>
+<sub>source: `repository-crawlers/apps/registrar/src/registrar/register/planner.py#_resolve_space` · `repository-crawlers/apps/registrar/src/registrar/register/lookups.py#find_spaces_by_name`</sub>
 
 The planner resolves *which space* should hold the datasets. It follows
 a cascade: explicit ID → name lookup → inference from file URLs, and
@@ -107,7 +107,7 @@ display can highlight the guess before the operator commits.
 
 ## Storage Resolution
 
-<sub>source: `apps/registrar/src/registrar/register/planner.py#_resolve_storage`</sub>
+<sub>source: `repository-crawlers/apps/registrar/src/registrar/register/planner.py#_resolve_storage`</sub>
 
 Storage resolution is more complex than space resolution because it must
 satisfy two additional constraints:
@@ -173,7 +173,7 @@ the space name as the storage name — keeping them aligned by convention.
 
 ## Public Data Records
 
-<sub>source: `apps/registrar/src/registrar/register/registration.py#_ensure_public_record` · `apps/registrar/src/registrar/api/onezone.py#OnezoneClient.register_handle`</sub>
+<sub>source: `repository-crawlers/apps/registrar/src/registrar/register/registration.py#_ensure_public_record` · `repository-crawlers/apps/registrar/src/registrar/api/onezone.py#OnezoneClient.register_handle`</sub>
 
 After files and shares are in place, the registrar can optionally mint a
 public identifier for each dataset's share. Both identifier types go
@@ -236,7 +236,7 @@ flowchart TD
 
 ### Identifier Policy
 
-<sub>source: `apps/registrar/src/registrar/register/registration.py#_resolve_pid_to_reuse`</sub>
+<sub>source: `repository-crawlers/apps/registrar/src/registrar/register/registration.py#_resolve_pid_to_reuse`</sub>
 
 The `identifier_policy` controls `publicHandleToReuse` identically for
 both `onedata-url` and `pid` types:

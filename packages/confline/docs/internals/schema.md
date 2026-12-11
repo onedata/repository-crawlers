@@ -1,12 +1,12 @@
 ---
 audience: maintainer
 source_modules:
-  - packages/confline/src/confline/config/base.py
-  - packages/confline/src/confline/config/schema.py
-  - packages/confline/src/confline/config/types.py
-  - packages/confline/src/confline/config/validators.py
+  - repository-crawlers/packages/confline/src/confline/config/base.py
+  - repository-crawlers/packages/confline/src/confline/config/schema.py
+  - repository-crawlers/packages/confline/src/confline/config/types.py
+  - repository-crawlers/packages/confline/src/confline/config/validators.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Schema Authoring
@@ -17,7 +17,7 @@ framework handles the rest — no `@dataclass` decorator needed, no
 runtime build cost after import.
 
 ## ConfigBase and opt()
-<sub>source: `packages/confline/src/confline/config/base.py#ConfigBase` · `packages/confline/src/confline/config/schema.py#opt`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/config/base.py#ConfigBase` · `repository-crawlers/packages/confline/src/confline/config/schema.py#opt`</sub>
 
 `ConfigBase` and `opt()` form a single gesture — every schema uses both:
 
@@ -56,7 +56,7 @@ Mutable defaults (`list`, `dict`, `set`) are auto-wrapped in a
 empty list default.
 
 ## Field Types
-<sub>source: `packages/confline/src/confline/config/base.py#_build_field_info` · `packages/confline/src/confline/resolution/coerce.py#coerce`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/config/base.py#_build_field_info` · `repository-crawlers/packages/confline/src/confline/resolution/coerce.py#coerce`</sub>
 
 The type annotation drives coercion from raw strings and the `--help`
 type description. Built-in types:
@@ -90,7 +90,7 @@ api_token: Annotated[str, EnvAlias("MYAPP_API_TOKEN")] = opt(
 ```
 
 ### Custom type coercion
-<sub>source: `packages/confline/src/confline/resolution/coerce.py#TypeSpec` · `packages/confline/src/confline/resolution/coerce.py#register_type`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/resolution/coerce.py#TypeSpec` · `repository-crawlers/packages/confline/src/confline/resolution/coerce.py#register_type`</sub>
 
 For types the app owns, add a `__confline_convert__` classmethod — it
 receives a raw string and returns the parsed value, no registration
@@ -99,7 +99,7 @@ parser (must accept already-typed values as passthrough), a `description`
 for error messages, and an `example` for `Try one of` hints.
 
 ## MRO-Based Groups
-<sub>source: `packages/confline/src/confline/config/base.py#_build_schema`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/config/base.py#_build_schema`</sub>
 
 Inherited fields automatically group under the class that declared them
 in `--help` — each class in the inheritance chain that contributes
@@ -126,7 +126,7 @@ When a subclass overrides a field, the most-derived version takes precedence and
 skipped.
 
 ## Mutually Exclusive Groups
-<sub>source: `packages/confline/src/confline/config/base.py#MutuallyExclusiveGroup` · `packages/confline/src/confline/resolution/mutex.py#enforce_mutex_groups`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/config/base.py#MutuallyExclusiveGroup` · `repository-crawlers/packages/confline/src/confline/resolution/mutex.py#enforce_mutex_groups`</sub>
 
 Argparse's built-in mutex only sees CLI flags. A YAML file setting both
 `port` and `unix_socket` slips through unnoticed. `MutuallyExclusiveGroup`
@@ -155,7 +155,7 @@ argparse misses: `MYAPP_BIND__UNIX_SOCKET=/tmp/x myapp serve --bind.port 9090`
 raises `MutexViolationError` naming each conflicting source.
 
 ## Nested Configs
-<sub>source: `packages/confline/src/confline/config/base.py#is_config_class`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/config/base.py#is_config_class`</sub>
 
 When a field's type is a `ConfigBase` subclass, the resolver handles it
 recursively. Nested fields surface differently per source:
@@ -177,7 +177,7 @@ in each subcommand's `--help`.
 > objects — they report `supports_field = False` and skip the field.
 
 ## Validators
-<sub>source: `packages/confline/src/confline/config/validators.py#field_validator` · `packages/confline/src/confline/config/validators.py#model_validator`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/config/validators.py#field_validator` · `repository-crawlers/packages/confline/src/confline/config/validators.py#model_validator`</sub>
 
 Three validation layers, each scoped to a different resolution moment:
 

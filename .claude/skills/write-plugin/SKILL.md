@@ -24,9 +24,6 @@ records with metadata XML and file listings.
    `plugin.py`, `api.py`, and `parser.py`. These are always up to date and are
    your primary source of truth for code patterns.
 
-Add the mandatory file header (`__author__` etc.) to every non-empty `.py`
-file you create — the project's CLAUDE.md defines the exact format.
-
 ## Gather requirements
 
 Ask the user these questions (skip any they've already answered):
@@ -65,6 +62,18 @@ Read the chosen plugin's `plugin.py`, `api.py`, and `parser.py` before
 writing code.
 
 ## Generate the plugin
+
+Every `.py` file you create with code in it opens with a header: a module
+docstring, a blank line, and the author block. A file without code, such as an
+empty `__init__.py`, has no header:
+
+```python
+"""One-line description of what this module is."""
+
+__author__ = "AUTHOR"
+__copyright__ = "Copyright (C) YEAR Onedata (onedata.org)"
+__license__ = "This software is released under the MIT license cited in LICENSE.txt"
+```
 
 Create the directory `apps/crawlers/src/crawlers/plugins/<name>/` with:
 

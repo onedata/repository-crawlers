@@ -1,15 +1,15 @@
 ---
 audience: maintainer
 source_modules:
-  - packages/confline/src/confline/errors/base.py
-  - packages/confline/src/confline/errors/resolution.py
-  - packages/confline/src/confline/errors/commands.py
-  - packages/confline/src/confline/errors/yaml.py
-  - packages/confline/src/confline/errors/env.py
-  - packages/confline/src/confline/ui/errors.py
-  - packages/confline/src/confline/resolution/error_records.py
+  - repository-crawlers/packages/confline/src/confline/errors/base.py
+  - repository-crawlers/packages/confline/src/confline/errors/resolution.py
+  - repository-crawlers/packages/confline/src/confline/errors/commands.py
+  - repository-crawlers/packages/confline/src/confline/errors/yaml.py
+  - repository-crawlers/packages/confline/src/confline/errors/env.py
+  - repository-crawlers/packages/confline/src/confline/ui/errors.py
+  - repository-crawlers/packages/confline/src/confline/resolution/error_records.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Error System
@@ -76,7 +76,7 @@ graph LR
 
 ## Integration
 
-<sub>source: `packages/confline/src/confline/ui/errors.py#render_for_cli`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/ui/errors.py#render_for_cli`</sub>
 
 App authors interact with the error system at three levels, depending on
 how much control they need:
@@ -102,7 +102,7 @@ without parsing the rendered text.
 
 ## Error Hierarchy
 
-<sub>source: `packages/confline/src/confline/errors/base.py#ConfigError` · `packages/confline/src/confline/errors/resolution.py#SourceValueError` · `packages/confline/src/confline/errors/commands.py#UnknownCommandError` · `packages/confline/src/confline/errors/yaml.py#YamlParseError` · `packages/confline/src/confline/errors/env.py#EnvKeyCollisionError`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/errors/base.py#ConfigError` · `repository-crawlers/packages/confline/src/confline/errors/resolution.py#SourceValueError` · `repository-crawlers/packages/confline/src/confline/errors/commands.py#UnknownCommandError` · `repository-crawlers/packages/confline/src/confline/errors/yaml.py#YamlParseError` · `repository-crawlers/packages/confline/src/confline/errors/env.py#EnvKeyCollisionError`</sub>
 
 `ConfigError` is the single base for every error confline raises. Each
 subclass carries an exit code drawn from BSD sysexits conventions (see
@@ -114,7 +114,7 @@ file is missing" (66).
 
 ## Rendering
 
-<sub>source: `packages/confline/src/confline/ui/errors.py#render_for_cli`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/ui/errors.py#render_for_cli`</sub>
 
 `render_for_cli` is the single rendering entry point. It takes a
 `ConfigError` and returns a `rich.text.Text` object styled for stderr
@@ -146,7 +146,7 @@ Each error type produces a distinct diagnostic:
 
 ## Secret Scrubbing
 
-<sub>source: `packages/confline/src/confline/resolution/resolver.py#_raise_source_value_error` · `packages/confline/src/confline/config/base.py#ConfigBase.__repr__` · `packages/confline/src/confline/config/types.py#SECRET_PLACEHOLDER`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/resolution/resolver.py#_raise_source_value_error` · `repository-crawlers/packages/confline/src/confline/config/base.py#ConfigBase.__repr__` · `repository-crawlers/packages/confline/src/confline/config/types.py#SECRET_PLACEHOLDER`</sub>
 
 Fields marked [`secret=True`](schema.md#configbase-and-opt) in the
 schema receive three layers of redaction, each guarding a different

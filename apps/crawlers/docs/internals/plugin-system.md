@@ -1,21 +1,21 @@
 ---
 audience: maintainer
 source_modules:
-  - apps/crawlers/src/crawlers/cli.py
-  - apps/crawlers/src/crawlers/core/config.py
-  - apps/crawlers/src/crawlers/core/dataset.py
-  - apps/crawlers/src/crawlers/core/http.py
-  - apps/crawlers/src/crawlers/core/plugin.py
-  - apps/crawlers/src/crawlers/core/runner.py
-  - apps/crawlers/src/crawlers/core/workspace.py
-  - apps/crawlers/src/crawlers/plugins/__init__.py
+  - repository-crawlers/apps/crawlers/src/crawlers/cli.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/config.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/dataset.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/http.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/runner.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/workspace.py
+  - repository-crawlers/apps/crawlers/src/crawlers/plugins/__init__.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Plugin System
 
-<sub>source: `apps/crawlers/src/crawlers/core/plugin.py#CrawlerPlugin`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py#CrawlerPlugin`</sub>
 
 A plugin is a self-contained crawler for one external data source.
 [**CrawlerPlugin**](#crawlerplugin) is the single base class that
@@ -84,7 +84,7 @@ guide.
 
 ## CrawlerPlugin
 
-<sub>source: `apps/crawlers/src/crawlers/core/plugin.py#CrawlerPlugin`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py#CrawlerPlugin`</sub>
 
 `CrawlerPlugin[RawT, ConfigT]` is the abstract base for all
 plugins. It extends `confline.CommandApp` (which owns the config
@@ -105,7 +105,7 @@ auto-registered when `name` is a string — no decorator needed.
 
 ### Command Registration
 
-<sub>source: `packages/confline/src/confline/commands.py#command` · `apps/crawlers/src/crawlers/core/plugin.py#__init_subclass__`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/commands.py#command` · `repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py#__init_subclass__`</sub>
 
 Commands are declared with the `@command` decorator on async
 methods:
@@ -129,7 +129,7 @@ parent class is available in all subclasses unless overridden.
 
 ### CLI Generation and Dispatch
 
-<sub>source: `packages/confline/src/confline/commands.py#CommandApp` · `packages/confline/src/confline/ui/argparse_builder.py#build_command_app_parser`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/commands.py#CommandApp` · `repository-crawlers/packages/confline/src/confline/ui/argparse_builder.py#build_command_app_parser`</sub>
 
 From the collected commands, `CommandApp._build_cli_parser()` (via
 `build_command_app_parser()`) builds the full argparse structure — a
@@ -178,7 +178,7 @@ plugin-specific fields at the top, shared framework fields below.
 
 ## HttpClient
 
-<sub>source: `apps/crawlers/src/crawlers/core/http.py#HttpClient`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/http.py#HttpClient`</sub>
 
 Both `iterate_datasets()` and `process()` typically need to make
 HTTP calls — for API pagination, detail fetches, or URL validation.
@@ -222,7 +222,7 @@ The client offers typed convenience methods — all returning
 
 ### Error Types
 
-<sub>source: `apps/crawlers/src/crawlers/core/http.py#ResponseFailure` · `apps/crawlers/src/crawlers/core/http.py#TimeoutFailure`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/http.py#ResponseFailure` · `repository-crawlers/apps/crawlers/src/crawlers/core/http.py#TimeoutFailure`</sub>
 
 Non-200 responses produce `ResponseFailure` (with status code,
 method, URL, and truncated body). Network/timeout errors after
@@ -238,7 +238,7 @@ pagination links that may point to a different host.
 
 ## Iteration and Processing
 
-<sub>source: `apps/crawlers/src/crawlers/core/plugin.py#iterate_datasets` · `apps/crawlers/src/crawlers/core/plugin.py#process`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py#iterate_datasets` · `repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py#process`</sub>
 
 Once the CLI dispatches a crawl command and config is loaded, the
 framework calls the plugin's two core methods — the only abstract
@@ -283,7 +283,7 @@ state.
 
 ## OnedataDataset Assembly and Validation
 
-<sub>source: `packages/onedata-dataset/src/onedata_dataset/dataset.py#OnedataDataset` · `apps/crawlers/src/crawlers/core/dataset.py#DatasetValidator`</sub>
+<sub>source: `repository-crawlers/packages/onedata-dataset/src/onedata_dataset/dataset.py#OnedataDataset` · `repository-crawlers/apps/crawlers/src/crawlers/core/dataset.py#DatasetValidator`</sub>
 
 `OnedataDataset` itself is a frozen dataclass living in the
 `onedata-dataset` package (re-exported via `crawlers.core.dataset`)
@@ -357,7 +357,7 @@ async def process(self, raw: dict, /) -> Result[OnedataDataset, Any] | None:
 
 ## Crawl Lifecycle
 
-<sub>source: `apps/crawlers/src/crawlers/core/plugin.py#run_crawl`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py#run_crawl`</sub>
 
 The sections above describe what a plugin provides — now here's the
 full sequence of how the framework orchestrates a crawl from start
@@ -431,7 +431,7 @@ outcome.
 
 ## Parallel Execution
 
-<sub>source: `apps/crawlers/src/crawlers/core/runner.py#run_parallel_crawl`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/runner.py#run_parallel_crawl`</sub>
 
 Step 6 of the lifecycle above — `run_parallel_crawl()` — is where
 the actual dataset processing happens. It drives the crawl with a
@@ -496,7 +496,7 @@ preventing unbounded memory growth against a fast API.
 
 ### CrawlStats
 
-<sub>source: `apps/crawlers/src/crawlers/core/runner.py#CrawlStats`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/runner.py#CrawlStats`</sub>
 
 The runner tracks five counters: `queued`, `processed`, `rejected`,
 `skipped`, and `failed`. These feed both the periodic state
@@ -505,7 +505,7 @@ persistence and the post-crawl summary display.
 
 ## Workspace and Run Management
 
-<sub>source: `apps/crawlers/src/crawlers/core/workspace.py#RunContext`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/core/workspace.py#RunContext`</sub>
 
 All the output from parallel execution — processed datasets,
 rejected items, crawl statistics — lands in a **run directory**
@@ -533,7 +533,7 @@ with a fixed structure, managed by
 
 ## Plugin Registry
 
-<sub>source: `apps/crawlers/src/crawlers/plugins/__init__.py#REGISTERED_PLUGINS` · `apps/crawlers/src/crawlers/cli.py#main`</sub>
+<sub>source: `repository-crawlers/apps/crawlers/src/crawlers/plugins/__init__.py#REGISTERED_PLUGINS` · `repository-crawlers/apps/crawlers/src/crawlers/cli.py#main`</sub>
 
 The [CLI generation](#cli-generation-and-dispatch) section above
 showed how a single plugin's commands become argparse subcommands —

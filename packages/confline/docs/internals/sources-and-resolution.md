@@ -1,18 +1,18 @@
 ---
 audience: maintainer
 source_modules:
-  - packages/confline/src/confline/sources/base.py
-  - packages/confline/src/confline/sources/cli_source.py
-  - packages/confline/src/confline/sources/env_source.py
-  - packages/confline/src/confline/sources/yaml_source.py
-  - packages/confline/src/confline/sources/default_source.py
-  - packages/confline/src/confline/resolution/resolver.py
-  - packages/confline/src/confline/resolution/coerce.py
-  - packages/confline/src/confline/resolution/context.py
-  - packages/confline/src/confline/resolution/mutex.py
-  - packages/confline/src/confline/resolution/api.py
+  - repository-crawlers/packages/confline/src/confline/sources/base.py
+  - repository-crawlers/packages/confline/src/confline/sources/cli_source.py
+  - repository-crawlers/packages/confline/src/confline/sources/env_source.py
+  - repository-crawlers/packages/confline/src/confline/sources/yaml_source.py
+  - repository-crawlers/packages/confline/src/confline/sources/default_source.py
+  - repository-crawlers/packages/confline/src/confline/resolution/resolver.py
+  - repository-crawlers/packages/confline/src/confline/resolution/coerce.py
+  - repository-crawlers/packages/confline/src/confline/resolution/context.py
+  - repository-crawlers/packages/confline/src/confline/resolution/mutex.py
+  - repository-crawlers/packages/confline/src/confline/resolution/api.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Sources and Resolution
@@ -58,7 +58,7 @@ flowchart TD
 ```
 
 ## The Source Chain
-<sub>source: `packages/confline/src/confline/resolution/api.py#load_default` · `packages/confline/examples/single_config_app.py#main`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/resolution/api.py#load_default` · `repository-crawlers/packages/confline/examples/single_config_app.py#main`</sub>
 
 The source chain is a Python list. Position determines precedence --
 the first source to return a value for a given field wins. The
@@ -99,7 +99,7 @@ bad values). Applications needing custom error handling catch
 [`render_for_cli`](error-system.md#rendering) themselves.
 
 ## Source Protocol
-<sub>source: `packages/confline/src/confline/sources/base.py#Source`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/sources/base.py#Source`</sub>
 
 Most apps use the built-in sources and skip this section. Read on if
 you need a custom backend (Vault, Consul, test fixtures).
@@ -167,7 +167,7 @@ segments for YAML).
 ## Built-in Sources
 
 ### CliSource
-<sub>source: `packages/confline/src/confline/sources/cli_source.py#CliSource`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/sources/cli_source.py#CliSource`</sub>
 
 Wraps an `argparse.Namespace`. The convenience constructor
 `CliSource.from_argv(config_class, argv)` auto-derives an argparse
@@ -182,7 +182,7 @@ semantics but noted because it means a hypothetical custom parser
 that sets explicit None would need its own source subclass. -->
 
 ### EnvSource
-<sub>source: `packages/confline/src/confline/sources/env_source.py#EnvSource`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/sources/env_source.py#EnvSource`</sub>
 
 Reads from a string-keyed mapping (typically `os.environ`). Key
 derivation follows a `prefix + path` convention: for a field at
@@ -198,7 +198,7 @@ The `validate_schema` hook runs a collision check: if two fields
 derive the same env var name, resolution fails early with an
 `EnvKeyCollisionError`. 
 ### YamlSource
-<sub>source: `packages/confline/src/confline/sources/yaml_source.py#YamlSource`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/sources/yaml_source.py#YamlSource`</sub>
 
 Resolves fields from a sequence of dict scopes. Each scope is a
 parsed YAML mapping; the first scope containing the field's path
@@ -224,7 +224,7 @@ value via `scope_origins`, so the operator sees `yaml /etc/app.yaml`
 rather than a generic "yaml" label.
 
 ### DefaultSource
-<sub>source: `packages/confline/src/confline/sources/default_source.py#DefaultSource`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/sources/default_source.py#DefaultSource`</sub>
 
 Returns the field's declared `default` or calls its
 `default_factory`. Fields without either get `NO_VALUE`. This source
@@ -236,7 +236,7 @@ both falling through to defaults is not a conflict.
 anchor at the end of any chain.
 
 ## Resolution Algorithm
-<sub>source: `packages/confline/src/confline/resolution/resolver.py#load_config` · `packages/confline/src/confline/resolution/context.py#ResolutionContext`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/resolution/resolver.py#load_config` · `repository-crawlers/packages/confline/src/confline/resolution/context.py#ResolutionContext`</sub>
 
 `load_config(config_class, sources=...)` orchestrates the full
 schema-to-instance pipeline in four phases:
@@ -262,7 +262,7 @@ with the field path and source identity, so the operator sees a
 contextual message rather than a bare traceback.
 
 ### Mutex Enforcement
-<sub>source: `packages/confline/src/confline/resolution/mutex.py#enforce_mutex_groups`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/resolution/mutex.py#enforce_mutex_groups`</sub>
 
 [Mutex groups](schema.md#mutually-exclusive-groups) declare that at
 most one (or exactly one) field in a group may be user-provided. The
@@ -280,7 +280,7 @@ setting both `json: true` and `yaml: true` registers no CLI flag, so
 argparse never sees the conflict.
 
 ## Provenance
-<sub>source: `packages/confline/src/confline/config/types.py#Provenance` · `packages/confline/src/confline/config/base.py#ConfigBase.source_of`</sub>
+<sub>source: `repository-crawlers/packages/confline/src/confline/config/types.py#Provenance` · `repository-crawlers/packages/confline/src/confline/config/base.py#ConfigBase.source_of`</sub>
 
 Every resolved field carries a `Provenance(name, label)` record.
 `name` is the source's stable wire-id (`"argparse"`, `"env"`,
