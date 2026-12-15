@@ -1,0 +1,114 @@
+"""Build Scipion workflow parameters from resolved EMPIAR inputs."""
+
+__author__ = "Mateusz Zajac"
+__copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
+__license__ = "This software is released under the MIT license cited in LICENSE.txt"
+
+import re
+
+from crawlers.core import JsonObject
+from crawlers.plugins.cryoem.models import (
+    CryoemDatasetLayout,
+    GainParams,
+    MicroscopyParams,
+    ScipionParams,
+)
+
+_DEGREES_TO_ROTATION_CODE = {0: 0, 90: 1, 180: 2, 270: 3}
+# EMPIAR and EMDB do not publish amplitude contrast; use the reference workflow default.
+_DEFAULT_AMPLITUDE_CONTRAST = 0.1
+_DEFAULT_SAMPLING_RATE = 1.0
+
+# MotionCor2/3 gain rotation code: 0/1/2/3 = 0/90/180/270 degrees.
+_GAIN_ROTATION_PATTERN = re.compile(
+    r"r\s*/\s*f\s*(?P<rot>[0-3])(?:\s*/\s*(?P<flip>[0-2]))?", re.IGNORECASE
+)
+_GAIN_DEGREES_PATTERN = re.compile(r"(?P<deg>\d{1,3})\s*(?:°|degrees?)\s*rotation", re.IGNORECASE)
+_GAIN_FLIP_UPSIDE_PATTERN = re.compile(r"flip\s+upside\s+down", re.IGNORECASE)
+_GAIN_FLIP_LEFTRIGHT_PATTERN = re.compile(r"flip\s+left\s*-?\s*right", re.IGNORECASE)
+
+
+def parse_scipion_params(
+    layout: CryoemDatasetLayout,
+    movie_pattern: str,
+    gain_params: GainParams,
+    sampling_rate: float,
+    microscopy: MicroscopyParams,
+) -> ScipionParams:
+    """Build parameters for the Scipion `2D Xmipp` workflow."""
+
+    dataset_path = f"./{layout.target_dir}"
+    moviespath = f"{dataset_path}/{layout.movies_dir}/"
+    gain = f"{dataset_path}/{layout.gain_path}"
+
+    return ScipionParams(
+        moviespath=moviespath,
+        filepatern=movie_pattern,
+        sa=microscopy.spherical_aberration,
+        ac=_DEFAULT_AMPLITUDE_CONTRAST,
+        sr=sampling_rate,
+        dose=microscopy.dose_per_frame,
+        gain=gain,
+        gainRot=gain_params.rotation,
+        gainFlip=gain_params.flip,
+    )
+
+
+def parse_sampling_rate(imageset: JsonObject) -> float:
+    """Read pixel size as A/px, falling back to the CryoEM Spain workflow default."""
+    for field_name in ("pixel_width", "pixel_height"):
+        sampling_rate = _get_optional_float(imageset.get(field_name))
+        if sampling_rate is not None:
+            return sampling_rate
+    return _DEFAULT_SAMPLING_RATE
+
+
+def parse_gain_orientation(imageset: JsonObject) -> GainParams | None:
+    """
+    Many EMPIAR depositors indicate in 'details' how to rotate or flip the
+    gain to match the movies' orientation (e.g. EMPIAR-10305: "TIFF files
+    have a 270° rotation with the gain reference (r/f 3)"; EMPIAR-10352:
+    "use gain.mrc with 90 degree rotation and flip upside down"). If this is
+    not corrected, MotionCor2/3 detects the dimension mismatch and skips
+    motion correction for ALL movies without raising any error visible in
+    the Scipion log (only in run.stderr), and the protocol ends in 'failed'
+    despite displaying "DONE N/N".
+
+    Return rotation and flip as MotionCor2/3 codes (0-3 and 0-2), defaulting
+    a missing component to zero. Return None if no orientation clue is found.
+    """
+    details = imageset.get("details")
+    if not isinstance(details, str) or not details.strip():
+        return None
+
+    orientation_match = _GAIN_ROTATION_PATTERN.search(details)
+    if orientation_match:
+        rotation_code = int(orientation_match.group("rot"))
+        flip_code = 0
+        if orientation_match.group("flip") is not None:
+            flip_code = int(orientation_match.group("flip"))
+        return GainParams(rotation_code, flip_code)
+
+    rotation: int | None = None
+    degrees_match = _GAIN_DEGREES_PATTERN.search(details)
+    if degrees_match:
+        rotation = _DEGREES_TO_ROTATION_CODE.get(int(degrees_match.group("deg")))
+
+    flip: int | None = None
+    if _GAIN_FLIP_UPSIDE_PATTERN.search(details):
+        flip = 1
+    elif _GAIN_FLIP_LEFTRIGHT_PATTERN.search(details):
+        flip = 2
+
+    if rotation is None and flip is None:
+        return None
+
+    return GainParams(rotation or 0, flip or 0)
+
+
+def _get_optional_float(value: object) -> float | None:
+    """Convert an optional API value to a float."""
+    try:
+        return float(str(value))
+    except (TypeError, ValueError):
+        return None

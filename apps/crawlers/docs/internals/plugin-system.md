@@ -61,6 +61,7 @@ classDiagram
     class BgeePlugin
     class VipPlugin
     class TopanatPlugin
+    class CryoemPlugin
 
     CommandApp <|-- CrawlerPlugin
     CrawlerPlugin <|-- EcudoPlugin
@@ -68,6 +69,7 @@ classDiagram
     CrawlerPlugin <|-- BgeePlugin
     CrawlerPlugin <|-- VipPlugin
     CrawlerPlugin <|-- TopanatPlugin
+    CrawlerPlugin <|-- CryoemPlugin
 
     CrawlerPlugin "1" o-- "many" Command : _commands
 ```

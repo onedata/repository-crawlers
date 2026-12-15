@@ -12,7 +12,7 @@ From a source to Onedata, through the two tools and the file between them:
 
 ```mermaid
 graph LR
-    Source["🌐 data source<br/>eCUDO, EODC, Bgee, VIP, GWAS Catalog"] --> Crawlers["💻 crawlers"]
+    Source["🌐 data source<br/>eCUDO, EODC, Bgee, VIP, EMPIAR, GWAS Catalog"] --> Crawlers["💻 crawlers"]
     Crawlers --> Processed[("📄 processed.jsonl<br/>with metadata")]
     Processed --> Registrar["💻 registrar"]
     Registrar --> Onedata["Onedata"]
@@ -67,6 +67,7 @@ Each plugin crawls one source:
 | `bgee` | [Bgee](https://bgee.org) | gene expression data, from schema.org JSON-LD | `crawl`, the whole catalog |
 | `vip` | [VIP Girder](https://srmnopt.creatis.insa-lyon.fr/api/v1) | Virtual Imaging Platform data | `crawl COLLECTION`, a collection that `list-collections` shows |
 | `topanat` | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) | curated GWAS Catalog traits and publications (TopAnat workflow) | `crawl`, the seed list that `list-seeds` shows, or the one that `--seeds FILE` gives |
+| `cryoem` | [EMPIAR](https://www.ebi.ac.uk/empiar/) | Cryo-EM movie datasets prepared for the Scipion 2D Xmipp workflow | `crawl EMPIAR_ID...`, or select with `--ids-file`, `--from`/`--to`, or `--all` |
 
 For example:
 
@@ -79,6 +80,41 @@ uv run crawlers eodc crawl COLLECTION -n 50
 `-n` caps the number of records. `uv run crawlers PLUGIN crawl --help` lists
 every option, with its environment variable and its key in a configuration
 file.
+
+**CryoEM** — crawls cryo-EM movie datasets from the Electron Microscopy
+Public Image Archive (EMPIAR):
+
+```bash
+# Crawl one or more explicit accessions
+uv run crawlers cryoem crawl 10305
+uv run crawlers cryoem crawl 10305 10306
+
+# Alternatively, select accessions from a file, a range, or the whole archive
+uv run crawlers cryoem crawl --ids-file empiar-ids.txt
+uv run crawlers cryoem crawl --from 10300 --to 10400
+uv run crawlers cryoem crawl --from 10300
+uv run crawlers cryoem crawl --to 10400
+# Crawl at most 10 entries; --all still fetches and sorts the complete archive index first
+uv run crawlers cryoem crawl --all -n 10
+```
+
+The ID file must contain one numeric EMPIAR accession per line, without the
+`EMPIAR-` prefix. Blank lines and lines beginning with `#` are ignored:
+
+```text
+# Entries selected for crawling
+10305
+10306
+```
+
+Choose exactly one selection method per run. For each entry, the crawler
+prefers a multiframe movie imageset and otherwise falls back to the first valid
+imageset. It registers only the discovered movie files and their gain reference,
+rather than every file in the EMPIAR deposit. It emits a record only when it can
+determine the movie pattern, locate the gain file, and parse the gain
+rotation/flip required by MotionCor2/3 in the Scipion 2D Xmipp workflow.
+Entries marked obsolete by EMPIAR are skipped and are written to neither
+`processed.jsonl` nor `rejected.jsonl`.
 
 ### Configuration
 

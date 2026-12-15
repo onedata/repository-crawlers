@@ -55,6 +55,7 @@ class DateType(Enum):
     COLLECTED = "Collected"
     UPDATED = "Updated"
     ISSUED = "Issued"
+    AVAILABLE = "Available"
     CREATED = "Created"
     SUBMITTED = "Submitted"
 
@@ -71,13 +72,22 @@ class RelationType(Enum):
 
     IS_SUPPLEMENT_TO = "IsSupplementTo"
     IS_REFERENCED_BY = "IsReferencedBy"
+    IS_DOCUMENTED_BY = "IsDocumentedBy"
+    IS_SOURCE_OF = "IsSourceOf"
 
 
 class NameType(Enum):
-    """DataCite creator name types."""
+    """DataCite creator and contributor name types."""
 
     PERSONAL = "Personal"
     ORGANIZATIONAL = "Organizational"
+
+
+class ContributorType(Enum):
+    """DataCite contributor types used by crawler plugins."""
+
+    CONTACT_PERSON = "ContactPerson"
+    PROJECT_LEADER = "ProjectLeader"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -87,10 +97,11 @@ class NameType(Enum):
 
 @dataclass
 class NameIdentifier:
-    """An external identifier attached to a creator (ORCID, ROR, URL, ...)."""
+    """An external identifier attached to a creator or contributor (ORCID, ROR, URL, ...)."""
 
     value: str
     scheme: str  # e.g. "URL", "ORCID", "ROR"
+    scheme_uri: str | None = None
 
 
 @dataclass
@@ -100,6 +111,18 @@ class Creator:
     name: str
     name_type: NameType = NameType.ORGANIZATIONAL
     identifiers: list[NameIdentifier] = field(default_factory=list)
+    affiliations: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Contributor:
+    """A DataCite 'contributor' element."""
+
+    name: str
+    contributor_type: ContributorType
+    name_type: NameType = NameType.PERSONAL
+    identifiers: list[NameIdentifier] = field(default_factory=list)
+    affiliations: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -136,10 +159,19 @@ class Description:
 
 @dataclass
 class Rights:
-    """A DataCite 'rights' element with optional URI."""
+    """A DataCite 'rights' element with optional URI and identifier."""
 
     text: str
     uri: str | None = None
+    identifier: str | None = None
+
+
+@dataclass
+class FundingReference:
+    """A DataCite 'fundingReference' element."""
+
+    funder_name: str
+    award_number: str | None = None
 
 
 @dataclass
@@ -171,6 +203,10 @@ class DataCiteRecord:
     related_identifiers: list[RelatedIdentifier] = field(default_factory=list)
     rights_list: list[Rights] = field(default_factory=list)
     version: str | None = None
+    contributors: list[Contributor] = field(default_factory=list)
+    language: str | None = None
+    formats: list[str] = field(default_factory=list)
+    funding_references: list[FundingReference] = field(default_factory=list)
 
     def to_xml(self) -> str:
         """Build DataCite XML."""
@@ -195,12 +231,16 @@ def _build(record: DataCiteRecord) -> str:
     _add_publication_year(root, record)
     _add_resource_type(root, record)
     _add_subjects(root, record)
+    _add_contributors(root, record)
     _add_dates(root, record)
+    _add_language(root, record)
     _add_geo_locations(root, record)
     _add_descriptions(root, record)
     _add_related_identifiers(root, record)
+    _add_formats(root, record)
     _add_rights_list(root, record)
     _add_version(root, record)
+    _add_funding_references(root, record)
 
     # Configure namespace serialization locally rather than globally for ET,
     # as it impacts all other places where ET is used (other metadata model implementations).
@@ -234,12 +274,8 @@ def _add_creators(root: ET.Element, record: DataCiteRecord) -> None:
             _q(NS_DATACITE, "creatorName"),
             {"nameType": creator.name_type.value},
         ).text = creator.name
-        for ident in creator.identifiers:
-            ET.SubElement(
-                creator_el,
-                _q(NS_DATACITE, "nameIdentifier"),
-                {"nameIdentifierScheme": ident.scheme},
-            ).text = ident.value
+        _add_name_identifiers(creator_el, creator.identifiers)
+        _add_affiliations(creator_el, creator.affiliations)
 
 
 def _add_titles(root: ET.Element, record: DataCiteRecord) -> None:
@@ -272,6 +308,25 @@ def _add_subjects(root: ET.Element, record: DataCiteRecord) -> None:
         ET.SubElement(subjects, _q(NS_DATACITE, "subject")).text = kw
 
 
+def _add_contributors(root: ET.Element, record: DataCiteRecord) -> None:
+    if not record.contributors:
+        return
+    contributors = ET.SubElement(root, _q(NS_DATACITE, "contributors"))
+    for contributor in record.contributors:
+        contributor_el = ET.SubElement(
+            contributors,
+            _q(NS_DATACITE, "contributor"),
+            {"contributorType": contributor.contributor_type.value},
+        )
+        ET.SubElement(
+            contributor_el,
+            _q(NS_DATACITE, "contributorName"),
+            {"nameType": contributor.name_type.value},
+        ).text = contributor.name
+        _add_name_identifiers(contributor_el, contributor.identifiers)
+        _add_affiliations(contributor_el, contributor.affiliations)
+
+
 def _add_dates(root: ET.Element, record: DataCiteRecord) -> None:
     if not record.dates:
         return
@@ -280,6 +335,12 @@ def _add_dates(root: ET.Element, record: DataCiteRecord) -> None:
         ET.SubElement(
             dates, _q(NS_DATACITE, "date"), {"dateType": date.date_type.value}
         ).text = date.value
+
+
+def _add_language(root: ET.Element, record: DataCiteRecord) -> None:
+    if not record.language:
+        return
+    ET.SubElement(root, _q(NS_DATACITE, "language")).text = record.language
 
 
 def _add_geo_locations(root: ET.Element, record: DataCiteRecord) -> None:
@@ -324,12 +385,24 @@ def _add_related_identifiers(root: ET.Element, record: DataCiteRecord) -> None:
         ).text = rel.value
 
 
+def _add_formats(root: ET.Element, record: DataCiteRecord) -> None:
+    if not record.formats:
+        return
+    formats = ET.SubElement(root, _q(NS_DATACITE, "formats"))
+    for value in record.formats:
+        ET.SubElement(formats, _q(NS_DATACITE, "format")).text = value
+
+
 def _add_rights_list(root: ET.Element, record: DataCiteRecord) -> None:
     if not record.rights_list:
         return
     rights_list = ET.SubElement(root, _q(NS_DATACITE, "rightsList"))
     for r in record.rights_list:
-        attrs = {"rightsURI": r.uri} if r.uri else {}
+        attrs = {}
+        if r.uri:
+            attrs["rightsURI"] = r.uri
+        if r.identifier:
+            attrs["rightsIdentifier"] = r.identifier
         ET.SubElement(rights_list, _q(NS_DATACITE, "rights"), attrs).text = r.text
 
 
@@ -337,3 +410,40 @@ def _add_version(root: ET.Element, record: DataCiteRecord) -> None:
     if record.version is None:
         return
     ET.SubElement(root, _q(NS_DATACITE, "version")).text = record.version
+
+
+def _add_funding_references(root: ET.Element, record: DataCiteRecord) -> None:
+    if not record.funding_references:
+        return
+    funding_references = ET.SubElement(root, _q(NS_DATACITE, "fundingReferences"))
+    for reference in record.funding_references:
+        funding_reference = ET.SubElement(
+            funding_references,
+            _q(NS_DATACITE, "fundingReference"),
+        )
+        ET.SubElement(
+            funding_reference,
+            _q(NS_DATACITE, "funderName"),
+        ).text = reference.funder_name
+        if reference.award_number:
+            ET.SubElement(
+                funding_reference,
+                _q(NS_DATACITE, "awardNumber"),
+            ).text = reference.award_number
+
+
+def _add_name_identifiers(parent: ET.Element, identifiers: list[NameIdentifier]) -> None:
+    for identifier in identifiers:
+        attrs = {"nameIdentifierScheme": identifier.scheme}
+        if identifier.scheme_uri:
+            attrs["schemeURI"] = identifier.scheme_uri
+        ET.SubElement(
+            parent,
+            _q(NS_DATACITE, "nameIdentifier"),
+            attrs,
+        ).text = identifier.value
+
+
+def _add_affiliations(parent: ET.Element, affiliations: list[str]) -> None:
+    for affiliation in affiliations:
+        ET.SubElement(parent, _q(NS_DATACITE, "affiliation")).text = affiliation

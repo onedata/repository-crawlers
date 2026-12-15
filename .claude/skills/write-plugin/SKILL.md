@@ -37,7 +37,7 @@ Ask the user these questions (skip any they've already answered):
    that need a second fetch in `process()`?
 5. **Files** — how do we discover download URLs? (direct from API response,
    recursive folder walk, constructed from pattern, scraped from HTML)
-6. **Metadata format** — DataCite (default, used by 4/5 plugins) or OpenAIRE?
+6. **Metadata format** — DataCite (default, used by 5/6 plugins) or OpenAIRE?
    What metadata fields does the API provide?
 7. **Extra commands** — should we add a `list-collections` / `list-orgs`
    style command?
@@ -57,6 +57,7 @@ to study as a reference:
 | HTML scraping, RDF/JSON-LD | `bgee` |
 | Recursive folder/file resolution in `process()` | `vip` |
 | Seed file, branched typed fetch | `topanat` |
+| ID/range selection, archive search, directory-tree file discovery | `cryoem` |
 
 Read the chosen plugin's `plugin.py`, `api.py`, and `parser.py` before
 writing code.
