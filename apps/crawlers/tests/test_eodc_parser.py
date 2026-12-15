@@ -1,3 +1,9 @@
+"""Tests for the EODC parser: an item and a collection."""
+
+__author__ = "Stefan Reimond"
+__copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
+__license__ = "This software is released under the MIT license cited in LICENSE.txt"
+
 from crawlers.plugins.eodc.parser import parse_eodc_collection, parse_eodc_item
 
 

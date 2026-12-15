@@ -1,74 +1,102 @@
-# Contributing
+# Contributing to repository-crawlers
 
-Thank you for your interest in contributing to Repository Crawlers!
+How to change the crawlers and the registrar. To use them, start from the
+[README](README.md).
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/) (the Python package manager from
-Astral). Then:
+Clone the repo, or your fork of it when you plan a pull request (see
+[Submitting a change](#submitting-a-change)). You need make and
+[uv](https://docs.astral.sh/uv/); uv fetches Python 3.12, the version that
+the repo pins, when you have none.
 
 ```bash
-git clone https://github.com/onedata/repository-crawlers.git
-cd repository-crawlers
-make sync
+make sync     # create the .venv with every package and the development tools
+make check    # lint (ruff, mypy) and the tests
 ```
 
-This installs all workspace packages, development tools, and plugin
-dependencies into a local `.venv`.
+A fresh clone passes `make check`. `make format` applies the formatter and the
+autofixes, `make test` runs the tests alone, and `make help` lists every
+target.
 
-## Making changes
+## What's in the repo
 
-1. Fork the repo and create a branch from `develop`.
-2. Make your changes.
-3. Run `make format` to auto-format with ruff.
-4. Run `make lint` — must pass (format check + static analysis + type check).
-5. Run `make test` — must pass.
-6. Open a Pull Request against `develop`.
+The repo is one uv workspace of four packages:
 
-CI runs both `make lint` and `make test` on every PR automatically. Both
-checks must be green before a PR can be merged.
+| Package | Path | Holds | Docs |
+|---|---|---|---|
+| `repository-crawlers` | `apps/crawlers/` | the `crawlers` command and its plugins | [internals](apps/crawlers/docs/internals/_overview.md), [writing a plugin](apps/crawlers/docs/guides/writing-plugins.md) |
+| `repository-registrar` | `apps/registrar/` | the `registrar` command | [internals](apps/registrar/docs/internals/_overview.md) |
+| `confline` | `packages/confline/` | the configuration and subcommand framework that both commands build on | [getting started](packages/confline/docs/guides/getting-started.md), [internals](packages/confline/docs/internals/_overview.md) |
+| `onedata-dataset` | `packages/onedata-dataset/` | the dataset record that the crawlers write and the registrar reads | — |
 
-## Writing a new crawler plugin
+## Writing a crawler plugin
 
-The project has a plugin architecture — each data source gets its own
-plugin under `apps/crawlers/src/crawlers/plugins/<name>/`.
+Each source has its plugin in `apps/crawlers/src/crawlers/plugins/<name>/`.
+The [writing plugins](apps/crawlers/docs/guides/writing-plugins.md) guide
+takes a new one from its configuration to its registration, step by step, and
+the [write-plugin skill](.claude/skills/write-plugin/SKILL.md) walks a coding
+agent through the same steps.
 
-See the [Writing Plugins](apps/crawlers/docs/guides/writing-plugins.md) guide
-for step-by-step instructions covering configuration, lifecycle hooks,
-iteration, processing, and registration.
+## Section dividers
 
-### Using AI assistance
+A long module is divided into sections in two tiers. A major section, between
+top-level definitions or large parts of a class, opens with a banner of three
+lines, its label between two lines of `─` (U+2500):
 
-This repository includes a [`CLAUDE.md`](CLAUDE.md) file with project
-conventions (code style, file headers, section dividers, docstring rules) that
-AI coding assistants can follow. If you use [Cursor](https://cursor.com/) or
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code), the conventions
-are picked up automatically.
+```python
+# ─────────────────────────────────────────────────────────────────────────────
+# Section label
+# ─────────────────────────────────────────────────────────────────────────────
+```
 
-There is also a dedicated
-[write-plugin skill](.claude/skills/write-plugin/SKILL.md) that walks an AI
-agent through the full plugin creation process — from gathering requirements
-to generating code, registering the plugin, and verifying it works.
+A sub-section, which groups related methods inside a class, opens with one
+line:
 
-## Code style
+```python
+# --- Sub-section label ---
+```
 
-- **Python 3.12+**
-- Formatted and linted with **ruff** (`make format` / `make lint`)
-- Type-checked with **mypy** (`make lint` includes this)
-- Every non-empty Python file starts with a module docstring followed by the
-  `__author__` / `__copyright__` / `__license__` block — see any existing
-  module for the exact pattern, or refer to [`CLAUDE.md`](CLAUDE.md)
-- Comments explain *why*, not *what*
+A file whose structure is plain without them has none.
+
+## Docs
+
+The docs are in each package's `docs/`: `guides/` holds one guide per task,
+and `internals/` says how the package works inside. Each doc names its reader
+in the `audience` field at its top: `integrator` for whoever uses the package,
+`maintainer` for whoever changes it.
+
+A change to what a package does changes the doc that states it, in the same
+pull request. A doc lists the modules it describes under `source_modules`, so
+a search finds the docs of a module. A doc's `source_commits` names the commit
+that the doc was last checked against: bump `source_commits` only when you
+re-read the whole doc against the code of your change.
+
+```bash
+grep -rl "registrar/config.py" apps packages --include=*.md
+```
+
+## Submitting a change
+
+The repo is developed in Onedata's internal repository, which GitHub mirrors.
+A change from outside the team comes through GitHub:
+
+1. Fork the [repo](https://github.com/onedata/repository-crawlers) and create
+   a branch from `develop`.
+2. Make your change, with the docs it touches, and run `make check`.
+3. Open a pull request against `develop`.
+
+GitHub runs `make lint` and `make test` on the pull request. A maintainer
+reviews it on GitHub and merges it in the internal repository; GitHub then
+marks it as merged by itself.
 
 ## Reporting issues
 
-Open an issue on GitHub. Include:
-- What you were trying to do
-- What happened instead
-- Steps to reproduce (if applicable)
-- Python version and OS
+Open an [issue on GitHub](https://github.com/onedata/repository-crawlers/issues)
+with what you were doing, what happened instead, the steps to reproduce it,
+and your Python version and operating system.
 
 ## License
 
-By contributing you agree that your contributions will be licensed under the
-[MIT License](LICENSE.txt).
+By contributing you agree that your contributions are licensed under the
+[MIT license](LICENSE.txt).

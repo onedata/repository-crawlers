@@ -67,9 +67,6 @@ select = [
     "SIM",  # flake8-simplify
     "PL",   # pylint-inspired rules
 ]
-ignore = [
-    "FIX002",  # TODO comments are allowed in this codebase
-]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**/*.py" = [
@@ -86,7 +83,6 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.12"
-explicit_package_bases = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 warn_unused_configs = true
@@ -95,9 +91,3 @@ no_implicit_optional = true
 strict_equality = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
-mypy_path = [
-    "apps/crawlers/src",
-    "apps/registrar/src",
-    "packages/confline/src",
-    "packages/onedata-dataset/src",
-]

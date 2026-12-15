@@ -1,10 +1,10 @@
 ---
 audience: integrator
 source_modules:
-  - packages/confline/examples/demo_app.py
-  - packages/confline/src/confline/commands.py
+  - repository-crawlers/packages/confline/examples/demo_app.py
+  - repository-crawlers/packages/confline/src/confline/commands.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Building a Multi-Command App

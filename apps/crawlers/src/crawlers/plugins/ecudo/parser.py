@@ -28,7 +28,9 @@ from crawlers.plugins.utils.mime import infer_mime_type
 from crawlers.plugins.utils.paths import resolve_path_collisions
 from crawlers.ui import console
 
-# --- Schema expectations -----------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Schema expectations
+# ─────────────────────────────────────────────────────────────────────────────
 
 _EXPECTED_TYPES = {
     "root": "dcat:Dataset",
@@ -64,7 +66,9 @@ _ACCESS_LEVEL_MAP: dict[str, AccessRights] = {
 }
 
 
-# --- Entry point -------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Entry point
+# ─────────────────────────────────────────────────────────────────────────────
 
 
 def parse_ecudo_record(raw: JsonObject) -> Ok[OnedataDataset] | None:
@@ -122,7 +126,9 @@ def parse_ecudo_record(raw: JsonObject) -> Ok[OnedataDataset] | None:
     )
 
 
-# --- Internals ---------------------------------------------------------------
+# ─────────────────────────────────────────────────────────────────────────────
+# Internals
+# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _validate_structure(raw: dict, identifier: str) -> None:

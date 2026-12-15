@@ -24,9 +24,6 @@ records with metadata XML and file listings.
    `plugin.py`, `api.py`, and `parser.py`. These are always up to date and are
    your primary source of truth for code patterns.
 
-Add the mandatory file header (`__author__` etc.) to every non-empty `.py`
-file you create — the project's CLAUDE.md defines the exact format.
-
 ## Gather requirements
 
 Ask the user these questions (skip any they've already answered):
@@ -40,7 +37,7 @@ Ask the user these questions (skip any they've already answered):
    that need a second fetch in `process()`?
 5. **Files** — how do we discover download URLs? (direct from API response,
    recursive folder walk, constructed from pattern, scraped from HTML)
-6. **Metadata format** — DataCite (default, used by 4/5 plugins) or OpenAIRE?
+6. **Metadata format** — DataCite (default, used by 5/6 plugins) or OpenAIRE?
    What metadata fields does the API provide?
 7. **Extra commands** — should we add a `list-collections` / `list-orgs`
    style command?
@@ -60,11 +57,24 @@ to study as a reference:
 | HTML scraping, RDF/JSON-LD | `bgee` |
 | Recursive folder/file resolution in `process()` | `vip` |
 | Seed file, branched typed fetch | `topanat` |
+| ID/range selection, archive search, directory-tree file discovery | `empiar` |
 
 Read the chosen plugin's `plugin.py`, `api.py`, and `parser.py` before
 writing code.
 
 ## Generate the plugin
+
+Every `.py` file you create with code in it opens with a header: a module
+docstring, a blank line, and the author block. A file without code, such as an
+empty `__init__.py`, has no header:
+
+```python
+"""One-line description of what this module is."""
+
+__author__ = "AUTHOR"
+__copyright__ = "Copyright (C) YEAR Onedata (onedata.org)"
+__license__ = "This software is released under the MIT license cited in LICENSE.txt"
+```
 
 Create the directory `apps/crawlers/src/crawlers/plugins/<name>/` with:
 

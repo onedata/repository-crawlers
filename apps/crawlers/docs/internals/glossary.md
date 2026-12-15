@@ -1,16 +1,16 @@
 ---
 audience: maintainer
 source_modules:
-  - apps/crawlers/src/crawlers/core/plugin.py
-  - apps/crawlers/src/crawlers/core/runner.py
-  - apps/crawlers/src/crawlers/core/result.py
-  - apps/crawlers/src/crawlers/core/http.py
-  - apps/crawlers/src/crawlers/core/dataset.py
-  - apps/crawlers/src/crawlers/metadata/datacite.py
-  - apps/crawlers/src/crawlers/metadata/openaire.py
-  - packages/onedata-dataset/src/onedata_dataset/dataset.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/plugin.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/runner.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/result.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/http.py
+  - repository-crawlers/apps/crawlers/src/crawlers/core/dataset.py
+  - repository-crawlers/apps/crawlers/src/crawlers/metadata/datacite.py
+  - repository-crawlers/apps/crawlers/src/crawlers/metadata/openaire.py
+  - repository-crawlers/packages/onedata-dataset/src/onedata_dataset/dataset.py
 source_commits:
-  public-data-crawlers: 7ce5a5e
+  repository-crawlers: 7ce5a5e
 ---
 
 # Glossary

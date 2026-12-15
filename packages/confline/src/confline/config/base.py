@@ -29,7 +29,7 @@ from typing import (
 )
 
 from confline.config.schema import (
-    _OPT_SENTINEL,
+    OPT_SENTINEL,
     ConfigFieldInfo,
     ConfigGroup,
     ConfigSchema,
@@ -140,7 +140,7 @@ def _build_field_info(field_obj: Field, annotation: Any) -> ConfigFieldInfo:
     inner, annotated_meta = _split_annotated(annotation)
     actual_type, is_optional = _unwrap_optional(inner)
 
-    opt_meta = field_obj.metadata if field_obj.metadata.get(_OPT_SENTINEL) else {}
+    opt_meta = field_obj.metadata if field_obj.metadata.get(OPT_SENTINEL) else {}
 
     excluded_from = set(opt_meta.get("excluded_from", frozenset()))
 

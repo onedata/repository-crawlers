@@ -1,8 +1,9 @@
 """
 `RegistrarApp` — the confline `CommandApp` that wires the entry point.
 
-Each subcommand body lives in `registrar.commands.<name>`; this module
-is the dispatch shim that confline's `@command` decorator binds to.
+Each subcommand body lives in `registrar.list_spaces`, `registrar.list_storages`
+or `registrar.register.command`; this module is the dispatch shim that
+confline's `@command` decorator binds to.
 """
 
 __author__ = "Bartosz Walkowicz"
