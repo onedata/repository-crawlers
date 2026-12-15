@@ -57,7 +57,7 @@ to study as a reference:
 | HTML scraping, RDF/JSON-LD | `bgee` |
 | Recursive folder/file resolution in `process()` | `vip` |
 | Seed file, branched typed fetch | `topanat` |
-| ID/range selection, archive search, directory-tree file discovery | `empiar` |
+| ID/range selection, archive search, directory-tree file discovery | `cryoem` |
 
 Read the chosen plugin's `plugin.py`, `api.py`, and `parser.py` before
 writing code.

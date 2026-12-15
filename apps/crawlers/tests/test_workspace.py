@@ -12,7 +12,7 @@ async def test_config_snapshot_serializes_paths(tmp_path: Path) -> None:
 
     await ctx.open(
         config_snapshot={
-            "plugin": "empiar",
+            "plugin": "cryoem",
             "config": {"ids_file": tmp_path / "empiar-ids.txt"},
         }
     )

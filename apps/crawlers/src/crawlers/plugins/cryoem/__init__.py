@@ -1,5 +1,5 @@
 """
-EMPIAR crawler for the CryoEM Spain use case.
+Cryo-EM crawler backed by EMPIAR for the CryoEM Spain use case.
 
 Scipion workflow defaults, gain-orientation parsing, and file-selection rules
 are based on `Harvesting_EMPIAR.py`, a reference script supplied by the CryoEM

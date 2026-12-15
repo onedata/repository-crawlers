@@ -12,8 +12,8 @@ from typing import Any
 
 from crawlers.core import CrawlerPlugin
 from crawlers.plugins.bgee.plugin import BgeePlugin
+from crawlers.plugins.cryoem.plugin import CryoemPlugin
 from crawlers.plugins.ecudo.plugin import EcudoPlugin
-from crawlers.plugins.empiar.plugin import EmpiarPlugin
 from crawlers.plugins.eodc.plugin import EODCPlugin
 from crawlers.plugins.topanat.plugin import TopanatPlugin
 from crawlers.plugins.vip.plugin import VipPlugin
@@ -25,5 +25,5 @@ REGISTERED_PLUGINS: list[CrawlerPlugin[Any, Any]] = [
     BgeePlugin(),
     VipPlugin(),
     TopanatPlugin(),
-    EmpiarPlugin(),
+    CryoemPlugin(),
 ]

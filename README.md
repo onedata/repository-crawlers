@@ -67,7 +67,7 @@ Each plugin crawls one source:
 | `bgee` | [Bgee](https://bgee.org) | gene expression data, from schema.org JSON-LD | `crawl`, the whole catalog |
 | `vip` | [VIP Girder](https://srmnopt.creatis.insa-lyon.fr/api/v1) | Virtual Imaging Platform data | `crawl COLLECTION`, a collection that `list-collections` shows |
 | `topanat` | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) | curated GWAS Catalog traits and publications (TopAnat workflow) | `crawl`, the seed list that `list-seeds` shows, or the one that `--seeds FILE` gives |
-| `empiar` | [EMPIAR](https://www.ebi.ac.uk/empiar/) | Cryo-EM movie datasets prepared for the Scipion 2D Xmipp workflow | `crawl EMPIAR_ID...`, or select with `--ids-file`, `--from`/`--to`, or `--all` |
+| `cryoem` | [EMPIAR](https://www.ebi.ac.uk/empiar/) | Cryo-EM movie datasets prepared for the Scipion 2D Xmipp workflow | `crawl EMPIAR_ID...`, or select with `--ids-file`, `--from`/`--to`, or `--all` |
 
 For example:
 
@@ -81,21 +81,21 @@ uv run crawlers eodc crawl COLLECTION -n 50
 every option, with its environment variable and its key in a configuration
 file.
 
-**EMPIAR** — crawls cryo-EM movie datasets from the Electron Microscopy
-Public Image Archive:
+**CryoEM** — crawls cryo-EM movie datasets from the Electron Microscopy
+Public Image Archive (EMPIAR):
 
 ```bash
 # Crawl one or more explicit accessions
-uv run crawlers empiar crawl 10305
-uv run crawlers empiar crawl 10305 10306
+uv run crawlers cryoem crawl 10305
+uv run crawlers cryoem crawl 10305 10306
 
 # Alternatively, select accessions from a file, a range, or the whole archive
-uv run crawlers empiar crawl --ids-file empiar-ids.txt
-uv run crawlers empiar crawl --from 10300 --to 10400
-uv run crawlers empiar crawl --from 10300
-uv run crawlers empiar crawl --to 10400
+uv run crawlers cryoem crawl --ids-file empiar-ids.txt
+uv run crawlers cryoem crawl --from 10300 --to 10400
+uv run crawlers cryoem crawl --from 10300
+uv run crawlers cryoem crawl --to 10400
 # Crawl at most 10 entries; --all still fetches and sorts the complete archive index first
-uv run crawlers empiar crawl --all -n 10
+uv run crawlers cryoem crawl --all -n 10
 ```
 
 The ID file must contain one numeric EMPIAR accession per line, without the

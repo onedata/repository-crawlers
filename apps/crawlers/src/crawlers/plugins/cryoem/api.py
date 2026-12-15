@@ -19,7 +19,7 @@ from crawlers.core import (
     ResponseFailure,
     Result,
 )
-from crawlers.plugins.empiar.models import ListedFile
+from crawlers.plugins.cryoem.models import ListedFile
 
 _DIRECTORY_ENTRY_HREF_PATTERN = re.compile(r'href="([^"?][^"]*)"')
 

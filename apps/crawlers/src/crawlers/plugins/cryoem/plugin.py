@@ -1,4 +1,4 @@
-"""Crawler plugin for EMPIAR cryo-electron microscopy datasets."""
+"""Cryo-EM crawler plugin backed by EMPIAR datasets."""
 
 __author__ = "Mateusz Zajac"
 __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
@@ -30,12 +30,12 @@ from crawlers.core import (
     opt,
 )
 from crawlers.core.dataset import OnedataDataset
-from crawlers.plugins.empiar.api import EmpiarApiClient
-from crawlers.plugins.empiar.emdb import find_emdb_cross_references
-from crawlers.plugins.empiar.files import EmpiarFileDiscovery
-from crawlers.plugins.empiar.models import FileDiscoveryLimits
-from crawlers.plugins.empiar.parser import parse_empiar_entry, pick_movie_imageset
-from crawlers.plugins.empiar.scipion import parse_gain_orientation
+from crawlers.plugins.cryoem.api import EmpiarApiClient
+from crawlers.plugins.cryoem.emdb import find_emdb_cross_references
+from crawlers.plugins.cryoem.files import CryoemFileDiscovery
+from crawlers.plugins.cryoem.models import CryoemFileDiscoveryLimits
+from crawlers.plugins.cryoem.parser import parse_empiar_entry, pick_movie_imageset
+from crawlers.plugins.cryoem.scipion import parse_gain_orientation
 from crawlers.ui import console
 
 _MIN_EMPIAR_ID = 10_000
@@ -166,8 +166,8 @@ class EmpiarSelectionConfig(ConfigBase):
                 assert_never(selection)
 
 
-class EmpiarFtpConfig(ConfigBase):
-    """Limits for traversing the EMPIAR public file tree."""
+class CryoemFileDiscoveryConfig(ConfigBase):
+    """Limits for Cryo-EM movie and gain discovery in the EMPIAR file tree."""
 
     gain_max_levels_up: int = opt(
         2,
@@ -190,9 +190,9 @@ class EmpiarFtpConfig(ConfigBase):
         description="Maximum single-child descent depth used to refine the movie directory",
     )
 
-    def to_file_discovery_limits(self) -> FileDiscoveryLimits:
+    def to_file_discovery_limits(self) -> CryoemFileDiscoveryLimits:
         """Build the limits used by EMPIAR file discovery."""
-        return FileDiscoveryLimits(
+        return CryoemFileDiscoveryLimits(
             gain_max_levels_up=self.gain_max_levels_up,
             gain_subdir_max_depth=self.gain_subdir_max_depth,
             movies_dir_bfs_max_nodes=self.movies_dir_bfs_max_nodes,
@@ -214,10 +214,10 @@ class EmpiarFtpConfig(ConfigBase):
             raise ValueError("--movies-dir-refine-max-depth must not be negative")
 
 
-class EmpiarCrawlConfig(
+class CryoemCrawlConfig(
     EmpiarSelectionConfig,
     EmpiarApiConfig,
-    EmpiarFtpConfig,
+    CryoemFileDiscoveryConfig,
     CrawlConfig,
     kw_only=True,
 ):
@@ -245,17 +245,17 @@ class EmpiarCrawlConfig(
             raise ValueError("--page-size must be greater than zero")
 
 
-class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
-    """Crawler for EMPIAR Cryo-EM datasets."""
+class CryoemPlugin(CrawlerPlugin[int, CryoemCrawlConfig]):
+    """Crawler for Cryo-EM datasets sourced from EMPIAR."""
 
-    name = "empiar"
-    description = "Crawler for EMPIAR Cryo-EM datasets"
-    config_class = EmpiarCrawlConfig
+    name = "cryoem"
+    description = "Crawler for Cryo-EM datasets sourced from EMPIAR"
+    config_class = CryoemCrawlConfig
 
     _api_client: EmpiarApiClient
-    _file_discovery: EmpiarFileDiscovery
+    _file_discovery: CryoemFileDiscovery
 
-    async def setup(self, ctx: RunContext[EmpiarCrawlConfig], stack: AsyncExitStack) -> None:
+    async def setup(self, ctx: RunContext[CryoemCrawlConfig], stack: AsyncExitStack) -> None:
         """Open the shared HTTP client and initialize EMPIAR services."""
         http = await stack.enter_async_context(HttpClient.from_config(ctx.config))
         self._api_client = EmpiarApiClient(
@@ -263,13 +263,13 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
             emdb_entry_url=ctx.config.emdb_entry_url,
             search_base_url=ctx.config.search_base_url,
         )
-        self._file_discovery = EmpiarFileDiscovery(
+        self._file_discovery = CryoemFileDiscovery(
             self._api_client,
             files_base_url=ctx.config.files_base_url,
             limits=ctx.config.to_file_discovery_limits(),
         )
 
-    def run_context_name(self, config: EmpiarCrawlConfig) -> str:
+    def run_context_name(self, config: CryoemCrawlConfig) -> str:
         selection = config.selection
 
         match selection:
@@ -299,7 +299,7 @@ class EmpiarPlugin(CrawlerPlugin[int, EmpiarCrawlConfig]):
 
     async def iterate_datasets(
         self,
-        ctx: RunContext[EmpiarCrawlConfig],
+        ctx: RunContext[CryoemCrawlConfig],
     ) -> AsyncIterator[int]:
         """
         Yield EMPIAR IDs selected positionally, from a file, or by search range.

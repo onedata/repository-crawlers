@@ -4,9 +4,9 @@ import json
 import xml.etree.ElementTree as ET
 
 from crawlers.metadata.datacite import NS_DATACITE
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, ListedFile
-from crawlers.plugins.empiar.parser import parse_empiar_entry
-from crawlers.plugins.empiar.scipion import parse_gain_orientation
+from crawlers.plugins.cryoem.models import CryoemDatasetFiles, ListedFile
+from crawlers.plugins.cryoem.parser import parse_empiar_entry
+from crawlers.plugins.cryoem.scipion import parse_gain_orientation
 
 
 def test_parse_empiar_entry_returns_parsed_record() -> None:
@@ -46,7 +46,7 @@ def test_parse_empiar_entry_returns_parsed_record() -> None:
         "header_format": "TIFF",
         "data_format": "MRC",
     }
-    discovered = EmpiarDatasetFiles(
+    discovered = CryoemDatasetFiles(
         movies=[
             ListedFile(
                 name="movie 01.tif",
@@ -112,7 +112,7 @@ def test_parse_empiar_entry_embeds_scipion_params() -> None:
         "pixel_width": "0.319",
         "frames_per_image": 20,
     }
-    discovered = EmpiarDatasetFiles(
+    discovered = CryoemDatasetFiles(
         movies=[
             ListedFile(
                 name="movie_001.tif",

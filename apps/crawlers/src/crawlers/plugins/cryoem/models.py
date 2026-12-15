@@ -18,8 +18,8 @@ class ListedFile:
 
 
 @dataclass(frozen=True)
-class FileDiscoveryLimits:
-    """Limits for traversing the EMPIAR public file tree."""
+class CryoemFileDiscoveryLimits:
+    """Limits for Cryo-EM movie and gain discovery in the EMPIAR file tree."""
 
     gain_max_levels_up: int
     gain_subdir_max_depth: int
@@ -29,8 +29,8 @@ class FileDiscoveryLimits:
 
 
 @dataclass(frozen=True)
-class EmpiarDatasetFiles:
-    """Movie URLs, gain URL, and Scipion movie glob selected for one entry."""
+class CryoemDatasetFiles:
+    """Movie URLs, gain URL, and Scipion movie glob selected for one Cryo-EM dataset."""
 
     movies: list[ListedFile]
     gain: ListedFile
@@ -38,8 +38,8 @@ class EmpiarDatasetFiles:
 
 
 @dataclass(frozen=True)
-class EmpiarDatasetLayout:
-    """Dataset-relative locations shared by persistence and Scipion metadata."""
+class CryoemDatasetLayout:
+    """Cryo-EM dataset locations shared by persistence and Scipion metadata."""
 
     target_dir: str
     movies_dir: str

@@ -5,7 +5,7 @@ __copyright__ = "Copyright (C) 2026 Onedata (onedata.org)"
 __license__ = "This software is released under the MIT license cited in LICENSE.txt"
 
 from crawlers.core import JsonObject
-from crawlers.plugins.empiar.models import EmdbMicroscopyMetadata, MicroscopyParams
+from crawlers.plugins.cryoem.models import EmdbMicroscopyMetadata, MicroscopyParams
 
 _DEFAULT_SPHERICAL_ABERRATION = 2.7
 _DEFAULT_DOSE_PER_FRAME = 1.0

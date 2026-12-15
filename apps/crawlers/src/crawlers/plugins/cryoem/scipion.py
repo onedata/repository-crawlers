@@ -7,8 +7,8 @@ __license__ = "This software is released under the MIT license cited in LICENSE.
 import re
 
 from crawlers.core import JsonObject
-from crawlers.plugins.empiar.models import (
-    EmpiarDatasetLayout,
+from crawlers.plugins.cryoem.models import (
+    CryoemDatasetLayout,
     GainParams,
     MicroscopyParams,
     ScipionParams,
@@ -29,7 +29,7 @@ _GAIN_FLIP_LEFTRIGHT_PATTERN = re.compile(r"flip\s+left\s*-?\s*right", re.IGNORE
 
 
 def parse_scipion_params(
-    layout: EmpiarDatasetLayout,
+    layout: CryoemDatasetLayout,
     movie_pattern: str,
     gain_params: GainParams,
     sampling_rate: float,

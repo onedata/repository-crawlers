@@ -394,4 +394,4 @@ from crawlers.metadata.datacite import DataCiteRecord
 | **Bgee** | HTML scraping, RDF/JSON-LD extraction | DataCite metadata, `after_crawl()` conformity check |
 | **VIP** | Girder REST, recursive file resolution | Multi-level folder traversal in `process()` |
 | **Topanat** | TopAnat job results, file listing | Dynamic query URLs |
-| **EMPIAR** | ID, file, range, or whole-archive selection | Multi-endpoint enrichment and directory-tree movie/gain discovery |
+| **CryoEM** | EMPIAR ID, file, range, or whole-archive selection | Multi-endpoint enrichment and directory-tree movie/gain discovery |

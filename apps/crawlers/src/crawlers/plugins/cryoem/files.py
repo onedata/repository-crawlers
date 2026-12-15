@@ -10,8 +10,12 @@ from fnmatch import fnmatchcase
 from urllib.parse import quote, unquote
 
 from crawlers.core import Err, HttpFailure, Ok, Result
-from crawlers.plugins.empiar.api import EmpiarApiClient
-from crawlers.plugins.empiar.models import EmpiarDatasetFiles, FileDiscoveryLimits, ListedFile
+from crawlers.plugins.cryoem.api import EmpiarApiClient
+from crawlers.plugins.cryoem.models import (
+    CryoemDatasetFiles,
+    CryoemFileDiscoveryLimits,
+    ListedFile,
+)
 from crawlers.ui import console
 
 _GAIN_KEYWORDS = (
@@ -45,15 +49,15 @@ class _ListedDirectory:
     entries: list[ListedFile]
 
 
-class EmpiarFileDiscovery:
-    """Locate movie and gain files using EMPIAR directory listings."""
+class CryoemFileDiscovery:
+    """Locate Cryo-EM movie and gain files using EMPIAR directory listings."""
 
     def __init__(
         self,
         api_client: EmpiarApiClient,
         *,
         files_base_url: str,
-        limits: FileDiscoveryLimits,
+        limits: CryoemFileDiscoveryLimits,
     ) -> None:
         self._api_client = api_client
         self._files_base_url = files_base_url.rstrip("/")
@@ -63,7 +67,7 @@ class EmpiarFileDiscovery:
         self,
         entry_id: int,
         directory_hint: str,
-    ) -> Result[EmpiarDatasetFiles | None, HttpFailure]:
+    ) -> Result[CryoemDatasetFiles | None, HttpFailure]:
         """
         Discover the movie URLs, gain URL, and movie glob for one EMPIAR entry.
 
@@ -101,7 +105,7 @@ class EmpiarFileDiscovery:
 
         movies = _files_by_pattern(entries, file_pattern, gain_file)
         return Ok(
-            EmpiarDatasetFiles(
+            CryoemDatasetFiles(
                 movies=movies,
                 gain=gain_file,
                 pattern=file_pattern,

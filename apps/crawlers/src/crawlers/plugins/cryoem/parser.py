@@ -25,20 +25,20 @@ from crawlers.metadata.datacite import (
     RelationType,
     Rights,
 )
-from crawlers.plugins.empiar.emdb import (
+from crawlers.plugins.cryoem.emdb import (
     find_emdb_cross_reference,
     find_emdb_cross_references,
     parse_emdb_microscopy,
     parse_emdb_subjects,
     resolve_microscopy_params,
 )
-from crawlers.plugins.empiar.models import (
-    EmpiarDatasetFiles,
-    EmpiarDatasetLayout,
+from crawlers.plugins.cryoem.models import (
+    CryoemDatasetFiles,
+    CryoemDatasetLayout,
     GainParams,
     ScipionParams,
 )
-from crawlers.plugins.empiar.scipion import parse_sampling_rate, parse_scipion_params
+from crawlers.plugins.cryoem.scipion import parse_sampling_rate, parse_scipion_params
 from crawlers.plugins.utils.language import normalize_datacite_language_code
 
 _MOVIE_CATEGORY_PRIORITY = (
@@ -89,7 +89,7 @@ def parse_empiar_entry(  # noqa: PLR0913 — maps six independently resolved inp
     entry: JsonObject,
     gain_params: GainParams,
     imageset: JsonObject,
-    discovered: EmpiarDatasetFiles,
+    discovered: CryoemDatasetFiles,
     emdb_entries: dict[str, JsonObject],
 ) -> OnedataDataset:
     """
@@ -114,7 +114,7 @@ def parse_empiar_entry(  # noqa: PLR0913 — maps six independently resolved inp
         )
     )
 
-    layout = EmpiarDatasetLayout(
+    layout = CryoemDatasetLayout(
         target_dir=f"EMPIAR-{entry_id}",
         movies_dir="movies",
         gain_path=f"gain/{discovered.gain.name}",
